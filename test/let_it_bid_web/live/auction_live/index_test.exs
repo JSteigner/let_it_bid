@@ -39,6 +39,14 @@ defmodule LetItBidWeb.AuctionLive.IndexTest do
       assert has_element?(lv, "#auctions-#{demo_auction.id}", "by Demo user")
     end
 
+    test "names the house account LetItBid House", %{conn: conn} do
+      auction = auction_fixture(seller: LetItBid.Demo.house_seller!())
+
+      {:ok, lv, _html} = live(conn, ~p"/")
+
+      assert has_element?(lv, "#auctions-#{auction.id}", "by LetItBid House")
+    end
+
     test "leaves out closed auctions", %{conn: conn} do
       closed = auction_fixture(status: :closed)
 

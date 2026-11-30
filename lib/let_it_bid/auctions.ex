@@ -15,7 +15,7 @@ defmodule LetItBid.Auctions do
   alias Phoenix.PubSub
 
   alias LetItBid.Accounts.{Scope, User}
-  alias LetItBid.Auctions.{Auction, Bid, Rules, Server, ServerSupervisor}
+  alias LetItBid.Auctions.{Auction, AuctionForm, Bid, Rules, Server, ServerSupervisor}
   alias LetItBid.Repo
 
   @pubsub LetItBid.PubSub
@@ -44,6 +44,38 @@ defmodule LetItBid.Auctions do
       {:ok, _pid} = ServerSupervisor.start_server(auction.id)
       :ok = broadcast(auction.id, {:auction_created, auction})
       {:ok, auction}
+    end
+  end
+
+  @doc """
+  The auction lengths a seller can pick on the "sell an item" form, as
+  `{label, minutes}`.
+  """
+  @spec duration_options() :: [{String.t(), pos_integer()}]
+  defdelegate duration_options(), to: AuctionForm
+
+  @doc """
+  A changeset for the "sell an item" form, for live validation.
+  """
+  @spec change_auction_form(map()) :: Changeset.t()
+  def change_auction_form(attrs \\ %{}), do: AuctionForm.changeset(%AuctionForm{}, attrs)
+
+  @doc """
+  Creates an auction from the "sell an item" form (prices in dollars, a
+  duration). Returns the form changeset when the form is invalid.
+
+  A valid form always makes a valid auction, so a failed insert here is a
+  bug and raises.
+  """
+  @spec create_auction_from_form(Scope.t(), map()) ::
+          {:ok, Auction.t()} | {:error, Changeset.t()}
+  def create_auction_from_form(%Scope{} = scope, params) do
+    with {:ok, form} <-
+           params
+           |> change_auction_form()
+           |> Changeset.apply_action(:insert) do
+      attrs = AuctionForm.to_auction_attrs(form, DateTime.utc_now())
+      {:ok, _auction} = create_auction(scope, attrs)
     end
   end
 

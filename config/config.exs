@@ -29,6 +29,13 @@ config :let_it_bid, LetItBid.Auctions,
   anti_snipe_window_ms: 10_000,
   anti_snipe_extension_ms: 10_000
 
+# House auctions kept open by LetItBid.Demo.Keeper, and demo cleanup.
+config :let_it_bid, LetItBid.Demo,
+  listings: 4,
+  duration_ms: 180_000..600_000,
+  cleanup_interval_ms: :timer.hours(1),
+  max_age_ms: :timer.hours(24)
+
 # Configure the endpoint
 config :let_it_bid, LetItBidWeb.Endpoint,
   url: [host: "localhost"],

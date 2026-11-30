@@ -4,7 +4,7 @@ A live auction house built with Elixir, Phoenix LiveView and OTP.
 
 Every open auction runs as its own supervised process. Bids are applied one at a time, everyone watching sees them instantly, and when an auction process crashes it comes back exactly where it was, because Postgres, not the process, holds the truth. The name is a nod to Erlang's "let it crash" and The Beatles "Let it Be".
 
-> **Status: work in progress.** The auction engine is done and tested: bidding rules, anti-sniping, one process per auction, crash recovery, and restart after a deploy. The LiveView pages (auction list, live auction room, viewer count, a "crash this auction" button) are next.
+> **Status: work in progress.** The auction engine is done and tested: bidding rules, anti-sniping, one process per auction, crash recovery, and restart after a deploy. The first pages are in: a live auction list, a page to sell an item, a "try it as a demo user" button, and house auctions that are always open. The auction room is next: bidding from the page, a viewer count, and a "crash this auction" button.
 
 **Stack:** Elixir 1.20 · OTP 29 · Phoenix 1.8 · LiveView 1.2 · Postgres 18
 
@@ -15,7 +15,8 @@ Every open auction runs as its own supervised process. Bids are applied one at a
 - **Crash recovery.** Kill an auction's process and the supervisor restarts it. It reloads its state from Postgres and keeps the same top bid and end time.
 - **Restart after a deploy.** At boot, every open auction gets its server back. An auction that ended while the app was down closes right away.
 - **Anti-sniping.** A bid in the last 10 seconds pushes the end back, so nobody wins by bidding in the final second.
-- **Real-time updates over PubSub.** Servers broadcast only when something changes: a bid, an extension, a close.
+- **Real-time updates over PubSub.** Servers broadcast only when something changes: a bid, an extension, a close. Each event goes to the auction's own topic and to an all-auctions topic, so the home page updates every row live without polling.
+- **A demo that looks after itself.** "Try it as a demo user" logs you in with a fresh account, no email needed. A supervised keeper process keeps four house auctions open, relists one whenever it closes, and deletes demo users and old demo auctions after a day.
 
 ## How it works
 
@@ -28,13 +29,14 @@ graph TD
     App --> Registry[Auctions.Registry]
     App --> Sup[Auctions.ServerSupervisor<br/>DynamicSupervisor]
     App --> Rehydrator[Auctions.Rehydrator<br/>runs once at boot]
+    App --> Keeper[Demo.Keeper<br/>house listings, cleanup]
     App --> Endpoint[Endpoint]
     Sup --> S1[Server: auction 1]
     Sup --> S2[Server: auction 2]
     Sup --> S3[Server: auction N]
 ```
 
-The order matters. Auction servers need `Repo` and `PubSub`. The Rehydrator needs the `Registry` and `ServerSupervisor`, and runs before the `Endpoint`, so open auctions already have servers when the first request arrives.
+The order matters. Auction servers need `Repo` and `PubSub`. The Rehydrator needs the `Registry` and `ServerSupervisor`, and runs before the `Endpoint`, so open auctions already have servers when the first request arrives. The demo keeper creates house auctions, so it needs the same processes. It counts open auctions in Postgres rather than waiting for the Rehydrator, and starts before the `Endpoint` so the house listings exist before the first visitor.
 
 ### Placing a bid
 
@@ -80,7 +82,9 @@ The code is split into three layers:
 
 **A bid that races a stopping server never crashes the caller.** If the server stops or vanishes while a bid is on its way, `place_bid` checks the auction in Postgres. A closed auction returns `{:error, :closed}`. An open one means the server crashed, so the bid goes to the restarted server.
 
-**Money is integer cents.** Never floats.
+**Money is integer cents.** Never floats. The "sell an item" form takes dollars and converts them to cents with `Decimal`.
+
+**Demo data cleans itself up without touching real users.** Once a day has passed, the keeper deletes demo users and old house auctions. A real user's account and auctions are never deleted. When a deleted demo user had bid on someone else's auction, their bids move to a placeholder "former demo user" account, so that auction keeps its bid history and its winner.
 
 **Single node by design.** The `Registry` is local to one node. Running several nodes would mean a distributed registry such as [Horde](https://hex.pm/packages/horde) or [`:syn`](https://hex.pm/packages/syn) plus libcluster, so each auction still has exactly one server across the cluster. That's out of scope for this project.
 
@@ -92,11 +96,13 @@ The project is built test-first. Highlights from the auction suite:
 - **Crash recovery:** kill a server with `Process.exit(pid, :kill)`. The restarted server keeps the top bid, rejects a lower bid, and still closes on time with the right winner.
 - **Race conditions:** a stale timer message is ignored, a bid arriving as the server closes gets `{:error, :closed}`, and a bid sent right after a crash reaches the restarted server.
 - **Rehydration:** open auctions get servers at boot, and overdue ones close immediately.
+- **Live pages:** the home page updates a row when a bid or extension arrives, and adds or drops auctions as they open and close.
+- **Demo cleanup:** real users are never touched, a demo user's winning bid survives their deletion, and an overdue auction that's still open is never deleted.
 - **No `Process.sleep`:** tests wait on monitors, `assert_receive` and `:sys.get_state/1`.
 
-**Every test has been shown to fail.** I checked the suite with hand-written mutation testing: 92 deliberate bugs (flipped comparisons, dropped broadcasts, a missing rescheduled timer, a lowered restart limit), each run against its tests. All 92 were caught, and every test failed on its assertion under at least one bug. Two weak tests turned up along the way and were fixed.
+**Every test has been shown to fail.** I checked the suite with hand-written mutation testing: about 190 deliberate bugs so far (flipped comparisons, dropped broadcasts, a missing rescheduled timer, a lowered restart limit, a cleanup that deletes everyone), each run against its tests. Every one was caught, and every test written for the project (the generated auth tests aside) failed under at least one bug. Along the way, about ten tests turned out to pass even with a real bug in place, and were strengthened until they didn't.
 
-`mix precommit` runs the whole quality gate: compile with warnings as errors, `hex.audit`, format, `credo --strict`, Dialyzer, and tests with a 95% coverage minimum (currently 99.8%).
+`mix precommit` runs the whole quality gate: compile with warnings as errors, `hex.audit`, format, `credo --strict`, Dialyzer, and tests with a 95% coverage minimum (currently 99.1%).
 
 ## Running it locally
 
@@ -116,9 +122,9 @@ mix setup
 iex -S mix phx.server
 ```
 
-The app runs at [localhost:4000](http://localhost:4000). To connect to a different Postgres, set `DB_HOST`, `DB_PORT`, `DB_USER` and `DB_PASSWORD`.
+The app runs at [localhost:4000](http://localhost:4000), with four house auctions already open. Click "Try it as a demo user" to look around without an account, or "Sell an item" to list your own. To connect to a different Postgres, set `DB_HOST`, `DB_PORT`, `DB_USER` and `DB_PASSWORD`.
 
-Until the auction pages exist, you can drive the engine from `iex`:
+Until the auction room exists, bidding happens from `iex`. Open the home page in a browser alongside it, and the price updates live:
 
 ```elixir
 alias LetItBid.{Accounts, Auctions}

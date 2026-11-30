@@ -1,6 +1,7 @@
 defmodule LetItBidWeb.UserLive.Login do
   @moduledoc """
   Log-in page: request a magic link by email, or log in with a password.
+  The markup is in `login.html.heex`.
   """
 
   use LetItBidWeb, :live_view
@@ -8,103 +9,6 @@ defmodule LetItBidWeb.UserLive.Login do
   require Logger
 
   alias LetItBid.Accounts
-
-  @impl true
-  def render(assigns) do
-    ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div class="mx-auto max-w-sm space-y-4">
-        <div class="text-center">
-          <.header>
-            <p>Log in</p>
-            <:subtitle>
-              <%= if @current_scope do %>
-                You need to reauthenticate to perform sensitive actions on your account.
-              <% else %>
-                Don't have an account? <.link
-                  navigate={~p"/users/register"}
-                  class="font-semibold text-brand hover:underline"
-                  phx-no-format
-                >Sign up</.link> for an account now.
-              <% end %>
-            </:subtitle>
-          </.header>
-        </div>
-
-        <div :if={!@current_scope}>
-          <.demo_login_button />
-          <div class="divider">or log in</div>
-        </div>
-
-        <div :if={local_mail_adapter?()} class="alert alert-info">
-          <.icon name="hero-information-circle" class="size-6 shrink-0" />
-          <div>
-            <p>You are running the local mail adapter.</p>
-            <p>
-              To see sent emails, visit <.link href="/dev/mailbox" class="underline">the mailbox page</.link>.
-            </p>
-          </div>
-        </div>
-
-        <.form
-          :let={f}
-          for={@form}
-          id="login_form_magic"
-          action={~p"/users/log-in"}
-          phx-submit="submit_magic"
-        >
-          <.input
-            readonly={!!@current_scope}
-            field={f[:email]}
-            type="email"
-            label="Email"
-            autocomplete="username"
-            spellcheck="false"
-            required
-            phx-mounted={JS.focus()}
-          />
-          <.button class="btn btn-primary w-full">
-            Log in with email <span aria-hidden="true">→</span>
-          </.button>
-        </.form>
-
-        <div class="divider">or</div>
-
-        <.form
-          :let={f}
-          for={@form}
-          id="login_form_password"
-          action={~p"/users/log-in"}
-          phx-submit="submit_password"
-          phx-trigger-action={@trigger_submit}
-        >
-          <.input
-            readonly={!!@current_scope}
-            field={f[:email]}
-            type="email"
-            label="Email"
-            autocomplete="username"
-            spellcheck="false"
-            required
-          />
-          <.input
-            field={@form[:password]}
-            type="password"
-            label="Password"
-            autocomplete="current-password"
-            spellcheck="false"
-          />
-          <.button class="btn btn-primary w-full" name={@form[:remember_me].name} value="true">
-            Log in and stay logged in <span aria-hidden="true">→</span>
-          </.button>
-          <.button class="btn btn-primary btn-soft w-full mt-2">
-            Log in only this time
-          </.button>
-        </.form>
-      </div>
-    </Layouts.app>
-    """
-  end
 
   @impl true
   def mount(_params, _session, socket) do
@@ -150,5 +54,21 @@ defmodule LetItBidWeb.UserLive.Login do
 
   defp local_mail_adapter? do
     Application.get_env(:let_it_bid, LetItBid.Mailer)[:adapter] == Swoosh.Adapters.Local
+  end
+
+  defp login_subtitle(%{current_scope: nil} = assigns) do
+    ~H"""
+    Don't have an account?
+    <.link navigate={~p"/users/register"} class="font-semibold text-brand hover:underline">
+      Sign up
+    </.link>
+    for an account now.
+    """
+  end
+
+  defp login_subtitle(assigns) do
+    ~H"""
+    You need to reauthenticate to perform sensitive actions on your account.
+    """
   end
 end

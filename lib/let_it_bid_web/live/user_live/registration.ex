@@ -1,53 +1,13 @@
 defmodule LetItBidWeb.UserLive.Registration do
   @moduledoc """
   Sign-up page. Registers a user by email and sends a magic link to confirm it.
+  The markup is in `registration.html.heex`.
   """
 
   use LetItBidWeb, :live_view
 
   alias LetItBid.Accounts
   alias LetItBid.Accounts.User
-
-  @impl true
-  def render(assigns) do
-    ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
-      <div class="mx-auto max-w-sm">
-        <div class="text-center">
-          <.header>
-            Register for an account
-            <:subtitle>
-              Already registered?
-              <.link navigate={~p"/users/log-in"} class="font-semibold text-brand hover:underline">
-                Log in
-              </.link>
-              to your account now.
-            </:subtitle>
-          </.header>
-        </div>
-
-        <.form for={@form} id="registration_form" phx-submit="save" phx-change="validate">
-          <.input
-            field={@form[:email]}
-            type="email"
-            label="Email"
-            autocomplete="username"
-            spellcheck="false"
-            required
-            phx-mounted={JS.focus()}
-          />
-
-          <.button phx-disable-with="Creating account..." class="btn btn-primary w-full">
-            Create an account
-          </.button>
-        </.form>
-
-        <div class="divider">or</div>
-        <.demo_login_button />
-      </div>
-    </Layouts.app>
-    """
-  end
 
   @impl true
   def mount(_params, _session, %{assigns: %{current_scope: %{user: user}}} = socket)

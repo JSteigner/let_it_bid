@@ -10,6 +10,8 @@ defmodule LetItBidWeb.AuctionComponents do
   alias LetItBid.Auctions.Auction
   alias LetItBidWeb.Format
 
+  @house_email LetItBid.Demo.house_email()
+
   @doc """
   One auction in a list: title, seller, current (or starting) price, and a
   countdown to its end. Expects an auction from `Auctions.list_open_auctions/0`
@@ -66,6 +68,7 @@ defmodule LetItBidWeb.AuctionComponents do
   defp price_label(%{top_bid_cents: nil}), do: "starting price"
   defp price_label(_auction), do: "current bid"
 
+  defp seller_name(%{email: @house_email}), do: "LetItBid House"
   defp seller_name(%{demo: true}), do: "Demo user"
 
   defp seller_name(%{email: email}) do

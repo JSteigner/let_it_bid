@@ -64,4 +64,15 @@ defmodule LetItBid.DataCase do
       end)
     end)
   end
+
+  @doc """
+  Waits until a process has handled every message sent to it so far, then
+  returns the pid (so it can end a pipe). Use it instead of `Process.sleep/1`
+  before checking what a process did.
+  """
+  @spec wait_until_idle(pid()) :: pid()
+  def wait_until_idle(pid) do
+    :sys.get_state(pid)
+    pid
+  end
 end

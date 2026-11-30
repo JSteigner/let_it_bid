@@ -1,0 +1,102 @@
+defmodule LetItBidWeb.LayoutsTest do
+  use LetItBidWeb.ConnCase, async: true
+
+  import Phoenix.Component
+
+  describe "app/1" do
+    test "links the LetItBid name to the home page" do
+      assert [link] = find(render_app(), ~s|header a#site-home[href="/"]|)
+      assert LazyHTML.text(link) =~ "LetItBid"
+    end
+
+    test "links to the sell an item page" do
+      assert [link] = find(render_app(), ~s|header a#sell-item[href="/auctions/new"]|)
+      assert LazyHTML.text(link) =~ "Sell an item"
+    end
+
+    test "offers visitors log in and register" do
+      html = render_app()
+
+      assert [_] = find(html, ~s|header a#log-in-link[href="/users/log-in"]|)
+      assert [_] = find(html, ~s|header a#register-link[href="/users/register"]|)
+      assert find(html, "#log-out-link") == []
+    end
+
+    test "shows a logged-in user their email, settings and log out" do
+      scope = user_scope_fixture()
+      html = render_app(scope)
+
+      assert [name] = find(html, "header #account-name")
+      assert LazyHTML.text(name) =~ scope.user.email
+      assert [_] = find(html, ~s|header a#settings-link[href="/users/settings"]|)
+
+      assert [_] =
+               find(html, ~s|header a#log-out-link[href="/users/log-out"][data-method="delete"]|)
+
+      assert find(html, "#log-in-link") == []
+    end
+
+    test "calls a demo user 'Demo user' instead of showing their made-up email" do
+      {:ok, user} = LetItBid.Accounts.create_demo_user()
+
+      html =
+        user
+        |> LetItBid.Accounts.Scope.for_user()
+        |> render_app()
+
+      assert [name] = find(html, "header #account-name")
+      assert LazyHTML.text(name) =~ "Demo user"
+      refute LazyHTML.text(name) =~ user.email
+    end
+
+    test "has no Phoenix starter links or logo" do
+      html = render_app()
+
+      assert find(html, ~s|a[href*="phoenix"]|) == []
+      assert find(html, ~s|img[src*="logo.svg"]|) == []
+    end
+  end
+
+  describe "root layout" do
+    test "titles the page LetItBid, without the Phoenix suffix", %{conn: conn} do
+      html =
+        conn
+        |> get(~p"/")
+        |> html_response(200)
+
+      assert [title] = find(html, "title")
+
+      text =
+        title
+        |> LazyHTML.text()
+        |> String.trim()
+
+      assert text == "LetItBid"
+    end
+
+    test "has no account links outside the header", %{conn: conn} do
+      html =
+        conn
+        |> get(~p"/")
+        |> html_response(200)
+
+      assert [_] = find(html, ~s|a[href="/users/log-in"]|)
+      assert [_] = find(html, ~s|header a[href="/users/log-in"]|)
+    end
+  end
+
+  defp render_app(scope \\ nil) do
+    assigns = %{scope: scope}
+
+    rendered_to_string(~H"""
+    <LetItBidWeb.Layouts.app flash={%{}} current_scope={@scope}>content</LetItBidWeb.Layouts.app>
+    """)
+  end
+
+  defp find(html, selector) do
+    html
+    |> LazyHTML.from_document()
+    |> LazyHTML.query(selector)
+    |> Enum.to_list()
+  end
+end

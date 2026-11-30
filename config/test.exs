@@ -35,6 +35,15 @@ config :let_it_bid, LetItBid.Auctions,
   anti_snipe_window_ms: 500,
   anti_snipe_extension_ms: 1_000
 
+# Tests start the demo keeper themselves; durations are short and fixed-range
+config :let_it_bid, start_demo_keeper: false
+
+config :let_it_bid, LetItBid.Demo,
+  listings: 2,
+  duration_ms: 60_000..120_000,
+  cleanup_interval_ms: :timer.hours(1),
+  max_age_ms: :timer.hours(24)
+
 # Disable swoosh api client as it is only required for production adapters
 config :swoosh, :api_client, false
 
