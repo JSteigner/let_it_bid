@@ -10,8 +10,6 @@ defmodule LetItBid.Auctions.Auction do
 
   import Ecto.Changeset
 
-  alias Ecto.Changeset
-
   alias LetItBid.Accounts.User
   alias LetItBid.Auctions.Bid
 
@@ -61,7 +59,7 @@ defmodule LetItBid.Auctions.Auction do
   Changeset for a new auction. `now` is the current time, used to check
   that `ends_at` is in the future.
   """
-  @spec create_changeset(t(), map(), DateTime.t()) :: Changeset.t()
+  @spec create_changeset(t(), map(), DateTime.t()) :: Ecto.Changeset.t()
   def create_changeset(auction, attrs, now) do
     auction
     |> cast(attrs, @fields)

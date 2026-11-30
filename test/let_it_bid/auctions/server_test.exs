@@ -29,6 +29,27 @@ defmodule LetItBid.Auctions.ServerTest do
     end
   end
 
+  describe "create_auction_from_form/2" do
+    test "saves the auction in cents, ending after the duration, and starts its server",
+         %{seller: seller} do
+      params = %{
+        "title" => "Brass telescope",
+        "starting_price" => "12.50",
+        "min_increment" => "1",
+        "duration_minutes" => "15"
+      }
+
+      before = DateTime.utc_now()
+      assert {:ok, %Auction{} = auction} = Auctions.create_auction_from_form(seller, params)
+
+      assert auction.seller_id == seller.user.id
+      assert auction.starting_price_cents == 1_250
+      assert auction.min_increment_cents == 100
+      assert DateTime.diff(auction.ends_at, before, :second) in 900..901
+      assert server_running?(auction.id)
+    end
+  end
+
   describe "subscribe_all/0" do
     test "receives every auction's events, from creation to close",
          %{seller: seller, bidder: bidder} do

@@ -4,6 +4,30 @@ defmodule LetItBid.AuctionsTest do
   alias LetItBid.Auctions
   alias LetItBid.Auctions.Auction
 
+  describe "duration_options/0" do
+    test "offers the form's durations" do
+      assert Auctions.duration_options() == LetItBid.Auctions.AuctionForm.duration_options()
+    end
+  end
+
+  describe "change_auction_form/1" do
+    test "returns a changeset that validates the form" do
+      changeset = Auctions.change_auction_form(%{"title" => "ab"})
+
+      assert %{title: ["should be at least 3 character(s)"]} = errors_on(changeset)
+    end
+  end
+
+  describe "create_auction_from_form/2" do
+    test "returns the form's errors and creates nothing" do
+      scope = user_scope_fixture()
+
+      assert {:error, changeset} = Auctions.create_auction_from_form(scope, %{"title" => ""})
+      assert %{title: ["can't be blank"]} = errors_on(changeset)
+      assert Auctions.list_open_auctions() == []
+    end
+  end
+
   describe "get_auction!/1" do
     test "returns the auction" do
       %{id: id} = auction_fixture()

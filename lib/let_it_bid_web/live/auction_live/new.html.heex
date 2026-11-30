@@ -1,0 +1,42 @@
+<Layouts.app flash={@flash} current_scope={@current_scope}>
+  <.header>
+    Sell an item
+    <:subtitle>Set a starting price and how long bidding stays open.</:subtitle>
+  </.header>
+
+  <.form for={@form} id="auction-form" phx-change="validate" phx-submit="save">
+    <.input field={@form[:title]} type="text" label="Title" phx-debounce="300" />
+    <.input field={@form[:description]} type="textarea" label="Description (optional)" />
+
+    <div class="grid gap-4 sm:grid-cols-2">
+      <.input
+        field={@form[:starting_price]}
+        type="number"
+        label="Starting price ($)"
+        min="0.01"
+        step="0.01"
+        phx-debounce="300"
+      />
+      <.input
+        field={@form[:min_increment]}
+        type="number"
+        label="Minimum raise ($)"
+        min="0.01"
+        step="0.01"
+        phx-debounce="300"
+      />
+    </div>
+
+    <.input
+      field={@form[:duration_minutes]}
+      type="select"
+      label="Bidding stays open for"
+      prompt="Choose a duration"
+      options={@duration_options}
+    />
+
+    <.button id="auction-submit" variant="primary" phx-disable-with="Listing…">
+      List it
+    </.button>
+  </.form>
+</Layouts.app>
