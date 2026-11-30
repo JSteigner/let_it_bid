@@ -11,11 +11,13 @@ defmodule LetItBidWeb.UserLive.LoginTest do
 
   describe "login page" do
     test "renders login page", %{conn: conn} do
-      {:ok, _lv, html} = live(conn, ~p"/users/log-in")
+      {:ok, lv, html} = live(conn, ~p"/users/log-in")
 
       assert html =~ "Log in"
       assert html =~ "Sign up"
       assert html =~ "Log in with email"
+      refute has_element?(lv, "#login_form_magic_email[readonly]")
+      refute has_element?(lv, "#login_form_password_email[readonly]")
     end
   end
 
@@ -103,8 +105,10 @@ defmodule LetItBidWeb.UserLive.LoginTest do
     end
 
     test "shows login page with email filled in", %{conn: conn, user: user} do
-      {:ok, _lv, html} = live(conn, ~p"/users/log-in")
+      {:ok, lv, html} = live(conn, ~p"/users/log-in")
 
+      assert has_element?(lv, "#login_form_magic_email[readonly]")
+      assert has_element?(lv, "#login_form_password_email[readonly]")
       assert html =~ "You need to reauthenticate"
       refute html =~ "Register"
       assert html =~ "Log in with email"

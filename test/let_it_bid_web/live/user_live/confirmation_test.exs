@@ -26,9 +26,15 @@ defmodule LetItBidWeb.UserLive.ConfirmationTest do
           Accounts.deliver_login_instructions(user, url)
         end)
 
-      {:ok, _lv, html} = live(conn, ~p"/users/log-in/#{token}")
+      {:ok, lv, html} = live(conn, ~p"/users/log-in/#{token}")
       refute html =~ "Confirm my account"
       assert html =~ "Keep me logged in on this device"
+
+      assert has_element?(
+               lv,
+               ~s|#login_form button[name="user[remember_me]"][value="true"]|,
+               "Keep me logged in on this device"
+             )
     end
 
     test "renders login page for already logged in user", %{conn: conn, confirmed_user: user} do
@@ -39,9 +45,10 @@ defmodule LetItBidWeb.UserLive.ConfirmationTest do
           Accounts.deliver_login_instructions(user, url)
         end)
 
-      {:ok, _lv, html} = live(conn, ~p"/users/log-in/#{token}")
+      {:ok, lv, html} = live(conn, ~p"/users/log-in/#{token}")
       refute html =~ "Confirm my account"
       assert html =~ "Log in"
+      refute has_element?(lv, ~s|#login_form button[name="user[remember_me]"]|)
     end
 
     test "confirms the given token once", %{conn: conn, unconfirmed_user: user} do
