@@ -38,3 +38,6 @@ npm-debug.log
 
 # Dialyzer PLTs
 /priv/plts/
+
+# Python bytecode from the project skills' scripts
+__pycache__/
