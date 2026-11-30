@@ -37,28 +37,22 @@ defmodule LetItBidWeb.Layouts do
     ~H"""
     <header class="navbar px-4 sm:px-6 lg:px-8">
       <div class="flex-1">
-        <a href="/" class="flex-1 flex w-fit items-center gap-2">
-          <img src={~p"/images/logo.svg"} width="36" />
-          <span class="text-sm font-semibold">v{Application.spec(:phoenix, :vsn)}</span>
-        </a>
+        <.link
+          id="site-home"
+          navigate={~p"/"}
+          class="text-lg font-bold tracking-tight transition-opacity hover:opacity-80"
+        >
+          LetItBid
+        </.link>
       </div>
-      <div class="flex-none">
-        <ul class="flex px-1 space-x-4 items-center">
-          <li>
-            <a href="https://phoenixframework.org/" class="btn btn-ghost">Website</a>
-          </li>
-          <li>
-            <a href="https://github.com/phoenixframework/phoenix" class="btn btn-ghost">GitHub</a>
-          </li>
-          <li>
-            <.theme_toggle />
-          </li>
-          <li>
-            <a href="https://phoenix.hexdocs.pm/overview.html" class="btn btn-primary">
-              Get Started <span aria-hidden="true">&rarr;</span>
-            </a>
-          </li>
-        </ul>
+      <div class="flex flex-none items-center gap-2 sm:gap-3">
+        <.link id="sell-item" navigate={~p"/auctions/new"} class="btn btn-primary btn-sm">
+          Sell an item
+        </.link>
+        <.account_links current_scope={@current_scope} />
+        <div class="hidden sm:block">
+          <.theme_toggle />
+        </div>
       </div>
     </header>
 
@@ -157,4 +151,30 @@ defmodule LetItBidWeb.Layouts do
     </div>
     """
   end
+
+  defp account_links(%{current_scope: nil} = assigns) do
+    ~H"""
+    <.link id="log-in-link" href={~p"/users/log-in"} class="btn btn-ghost btn-sm">Log in</.link>
+    <.link id="register-link" href={~p"/users/register"} class="btn btn-ghost btn-sm">
+      Register
+    </.link>
+    """
+  end
+
+  defp account_links(assigns) do
+    ~H"""
+    <span id="account-name" class="hidden max-w-48 truncate text-sm text-base-content/70 md:inline">
+      {account_name(@current_scope.user)}
+    </span>
+    <.link id="settings-link" href={~p"/users/settings"} class="btn btn-ghost btn-sm">
+      Settings
+    </.link>
+    <.link id="log-out-link" href={~p"/users/log-out"} method="delete" class="btn btn-ghost btn-sm">
+      Log out
+    </.link>
+    """
+  end
+
+  defp account_name(%{demo: true}), do: "Demo user"
+  defp account_name(%{email: email}), do: email
 end
