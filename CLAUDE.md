@@ -89,6 +89,15 @@ Follow the [Elixir Style Guide](https://github.com/christopheradams/elixir_style
 Credo can't check these, so follow them by hand:
 
 - No nested `case` (or `case` inside `with`/`if`). Move the inner one into a private function named for what it decides, e.g. `start_server_if_open/1`.
+- No `if`/`else`, `case` or `cond` blocks in HEEx templates. When the markup differs by case, write a function component with one clause per case, matched in the function head, and render it with one tag:
+  ```elixir
+  <.account_links current_scope={@current_scope} />
+
+  defp account_links(%{current_scope: nil} = assigns), do: ~H"<.link ...>Log in</.link>"
+  defp account_links(assigns), do: ~H"<.link ...>Log out</.link>"
+  ```
+  For a value that differs by case, use a helper with one clause per case (`account_name(%{demo: true})`). A single `:if` that shows or hides one element is fine.
+- A LiveView's markup lives in a `.html.heex` file next to its module (`index.ex` and `index.html.heex`), not in an inline `render/1`. Small function components with `~H` (like `account_links/1`) stay in the module.
 - When a value passes through two or more nested calls, write a pipe chain that starts from the value instead, and keep adding steps to the chain rather than wrapping its result:
   ```elixir
   # not this
