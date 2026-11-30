@@ -1,0 +1,81 @@
+defmodule LetItBid.Demo.KeeperTest do
+  # Not async: the keeper creates auctions (servers need the shared
+  # sandbox), and one test changes the demo config.
+  use LetItBid.DataCase, async: false
+
+  alias LetItBid.Accounts
+  alias LetItBid.Accounts.User
+  alias LetItBid.Auctions
+  alias LetItBid.Auctions.Auction
+  alias LetItBid.Demo
+  alias LetItBid.Demo.Keeper
+
+  setup do
+    on_exit(&stop_auction_servers/0)
+  end
+
+  test "returns :ignore when the keeper is turned off" do
+    assert Keeper.start_link([]) == :ignore
+  end
+
+  test "fills the house listings when it starts" do
+    {Keeper, enabled: true, listings: 2}
+    |> start_supervised!()
+    |> wait_until_idle()
+
+    assert length(open_house_auctions()) == 2
+  end
+
+  test "relists when a house auction closes" do
+    use_short_durations()
+    :ok = Auctions.subscribe_all()
+
+    keeper =
+      {Keeper, enabled: true, listings: 1}
+      |> start_supervised!()
+      |> wait_until_idle()
+
+    assert [first] = open_house_auctions()
+    first_id = first.id
+
+    assert_receive {:auction_closed, %Auction{id: ^first_id}}, 2_000
+    wait_until_idle(keeper)
+
+    assert [replacement] = open_house_auctions()
+    refute replacement.id == first_id
+  end
+
+  test "cleans up expired demo users on its schedule, every interval" do
+    {:ok, old_demo} = Accounts.create_demo_user()
+    {:ok, new_demo} = Accounts.create_demo_user()
+    two_days_ago = DateTime.add(DateTime.utc_now(:second), -2, :day)
+
+    {1, _} =
+      User
+      |> where(id: ^old_demo.id)
+      |> Repo.update_all(set: [inserted_at: two_days_ago])
+
+    keeper = start_supervised!({Keeper, enabled: true, listings: 1, cleanup_interval_ms: 20})
+
+    :erlang.trace(keeper, true, [:receive])
+    assert_receive {:trace, ^keeper, :receive, {:cleanup, _first}}, 1_000
+    assert_receive {:trace, ^keeper, :receive, {:cleanup, _second}}, 1_000
+    wait_until_idle(keeper)
+
+    refute Repo.get(User, old_demo.id)
+    assert Repo.get(User, new_demo.id)
+  end
+
+  defp open_house_auctions do
+    house_id = Demo.house_seller!().id
+
+    Enum.filter(Auctions.list_open_auctions(), &(&1.seller_id == house_id))
+  end
+
+  # House auctions that end in well under a second, so one closes during the test.
+  defp use_short_durations do
+    original = Application.fetch_env!(:let_it_bid, Demo)
+    Application.put_env(:let_it_bid, Demo, Keyword.put(original, :duration_ms, 300..400))
+    on_exit(fn -> Application.put_env(:let_it_bid, Demo, original) end)
+  end
+end

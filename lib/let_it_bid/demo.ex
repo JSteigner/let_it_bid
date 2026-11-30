@@ -1,0 +1,170 @@
+defmodule LetItBid.Demo do
+  @moduledoc """
+  Keeps the demo usable: house auctions that are always open, and cleanup
+  of demo users and old demo auctions.
+
+  `LetItBid.Demo.Keeper` calls these on a schedule. Real users' accounts and
+  auctions are never deleted. Their bids on house auctions go when those
+  auctions are cleaned up, since demo auctions are throwaway.
+  """
+
+  import Ecto.Query
+
+  alias LetItBid.Accounts.{Scope, User}
+  alias LetItBid.Auctions
+  alias LetItBid.Auctions.{Auction, Bid}
+  alias LetItBid.Repo
+
+  @house_email "house@letitbid.invalid"
+  @former_demo_email "former-demo@letitbid.invalid"
+
+  # Read at compile time: a bad file fails the build, and editing it
+  # recompiles this module. Keys become atoms from this trusted file only.
+  @catalog_path Path.expand("../../priv/demo/catalog.json", __DIR__)
+  @external_resource @catalog_path
+  @catalog @catalog_path
+           |> File.read!()
+           |> Jason.decode!(keys: :atoms)
+
+  @doc """
+  The house account's email, for showing it by name instead of as a user.
+  """
+  @spec house_email() :: String.t()
+  def house_email, do: @house_email
+
+  @doc """
+  The account that sells the house auctions. Created on first use.
+  """
+  @spec house_seller!() :: User.t()
+  def house_seller!, do: get_or_create_user!(@house_email, false)
+
+  @doc """
+  The placeholder that takes over a deleted demo user's bids on other
+  people's auctions, so those auctions keep their bid history and winner.
+  Created on first use, and never cleaned up.
+  """
+  @spec former_demo_user!() :: User.t()
+  def former_demo_user!, do: get_or_create_user!(@former_demo_email, true)
+
+  @doc """
+  Creates house auctions until `target` are open. Returns the new ones.
+  """
+  @spec ensure_listings(pos_integer()) :: {:ok, [Auction.t()]}
+  def ensure_listings(target) do
+    house = house_seller!()
+    open_titles = open_titles(house.id)
+
+    created =
+      @catalog
+      |> Enum.reject(&(&1.title in open_titles))
+      |> Enum.take_random(max(target - length(open_titles), 0))
+      |> Enum.map(&create_listing!(house, &1))
+
+    {:ok, created}
+  end
+
+  @doc """
+  Deletes, in one transaction:
+
+    * closed house auctions that ended before `cutoff`, with their bids;
+    * demo users created before `cutoff` who have no open auction. Their
+      closed auctions go with them, and their bids on other auctions move
+      to `former_demo_user!/0`.
+
+  Returns how many auctions and users were deleted.
+  """
+  @spec delete_expired(DateTime.t()) ::
+          {:ok, %{auctions: non_neg_integer(), users: non_neg_integer()}}
+  def delete_expired(cutoff) do
+    Repo.transact(fn ->
+      former_id = former_demo_user!().id
+      expiring_ids = expiring_demo_user_ids(cutoff)
+
+      {house_auctions, _} =
+        Auction
+        |> where(status: :closed)
+        |> where([a], a.ends_at < ^cutoff)
+        |> where([a], a.seller_id in subquery(user_ids_by_email(@house_email)))
+        |> Repo.delete_all()
+
+      {demo_auctions, _} =
+        Auction
+        |> where(status: :closed)
+        |> where([a], a.seller_id in ^expiring_ids)
+        |> Repo.delete_all()
+
+      {_moved, _} =
+        Bid
+        |> where([b], b.bidder_id in ^expiring_ids)
+        |> Repo.update_all(set: [bidder_id: former_id])
+
+      {users, _} =
+        User
+        |> where([u], u.id in ^expiring_ids)
+        |> Repo.delete_all()
+
+      {:ok, %{auctions: house_auctions + demo_auctions, users: users}}
+    end)
+  end
+
+  defp open_titles(seller_id) do
+    Auction
+    |> where(status: :open, seller_id: ^seller_id)
+    |> select([a], a.title)
+    |> Repo.all()
+  end
+
+  defp create_listing!(house, item) do
+    ends_at = DateTime.add(DateTime.utc_now(), random_duration_ms(), :millisecond)
+    attrs = Map.put(item, :ends_at, ends_at)
+
+    {:ok, auction} =
+      house
+      |> Scope.for_user()
+      |> Auctions.create_auction(attrs)
+
+    auction
+  end
+
+  defp random_duration_ms do
+    :let_it_bid
+    |> Application.fetch_env!(__MODULE__)
+    |> Keyword.fetch!(:duration_ms)
+    |> Enum.random()
+  end
+
+  # Demo users created before the cutoff with no open auction of their own,
+  # leaving out the placeholder that takes over their bids.
+  defp expiring_demo_user_ids(cutoff) do
+    open_auctions =
+      Auction
+      |> where(status: :open)
+      |> where([a], a.seller_id == parent_as(:user).id)
+
+    query =
+      from u in User,
+        as: :user,
+        where: u.demo,
+        where: u.email != @former_demo_email and u.inserted_at < ^cutoff,
+        where: not exists(open_auctions),
+        select: u.id
+
+    Repo.all(query)
+  end
+
+  defp user_ids_by_email(email) do
+    User
+    |> where(email: ^email)
+    |> select([u], u.id)
+  end
+
+  defp get_or_create_user!(email, demo?) do
+    Repo.get_by(User, email: email) || insert_confirmed_user!(email, demo?)
+  end
+
+  defp insert_confirmed_user!(email, demo?) do
+    %User{demo: demo?, confirmed_at: DateTime.utc_now(:second)}
+    |> User.email_changeset(%{email: email})
+    |> Repo.insert!()
+  end
+end

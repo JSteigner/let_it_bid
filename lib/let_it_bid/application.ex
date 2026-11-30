@@ -19,6 +19,10 @@ defmodule LetItBid.Application do
       # Needs the Registry and ServerSupervisor; runs before the Endpoint so
       # open auctions have servers before requests arrive.
       LetItBid.Auctions.Rehydrator,
+      # Creates house auctions (needs ServerSupervisor, Repo and PubSub) and
+      # counts open ones from Postgres, so it doesn't wait for the Rehydrator.
+      # Runs before the Endpoint so the house listings exist before requests.
+      LetItBid.Demo.Keeper,
       # Start to serve requests, typically the last entry
       LetItBidWeb.Endpoint
     ]

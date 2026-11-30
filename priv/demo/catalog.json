@@ -1,0 +1,62 @@
+[
+  {
+    "title": "Brass ship's telescope",
+    "description": "Extends to 40 cm. A few scratches, sharp optics.",
+    "starting_price_cents": 4500,
+    "min_increment_cents": 250
+  },
+  {
+    "title": "1970s Polaroid SX-70 camera",
+    "description": "Folding instant camera in working order, with leather case.",
+    "starting_price_cents": 12000,
+    "min_increment_cents": 500
+  },
+  {
+    "title": "Hand-thrown stoneware teapot",
+    "description": "Speckled glaze, holds four cups.",
+    "starting_price_cents": 3000,
+    "min_increment_cents": 200
+  },
+  {
+    "title": "Mechanical keyboard, brown switches",
+    "description": "Tenkeyless, PBT keycaps, USB-C.",
+    "starting_price_cents": 6000,
+    "min_increment_cents": 300
+  },
+  {
+    "title": "Signed first-edition novel",
+    "description": "Hardcover with dust jacket, signed on the title page.",
+    "starting_price_cents": 9500,
+    "min_increment_cents": 500
+  },
+  {
+    "title": "Vintage road bike, 56 cm frame",
+    "description": "Steel frame, recently serviced, new tires.",
+    "starting_price_cents": 25000,
+    "min_increment_cents": 1000
+  },
+  {
+    "title": "Cast-iron skillet, 30 cm",
+    "description": "Seasoned and ready to cook.",
+    "starting_price_cents": 2500,
+    "min_increment_cents": 100
+  },
+  {
+    "title": "Analog synthesizer",
+    "description": "Monophonic, two oscillators, MIDI in.",
+    "starting_price_cents": 30000,
+    "min_increment_cents": 1500
+  },
+  {
+    "title": "Framed botanical print",
+    "description": "Reproduction of a 19th-century fern plate, 30 x 40 cm.",
+    "starting_price_cents": 4000,
+    "min_increment_cents": 200
+  },
+  {
+    "title": "Wool camping blanket",
+    "description": "Heavy, warm, and only slightly smoky.",
+    "starting_price_cents": 3500,
+    "min_increment_cents": 200
+  }
+]
