@@ -324,11 +324,6 @@ defmodule LetItBid.Auctions.ServerTest do
     new_pid
   end
 
-  defp wait_until_idle(pid) do
-    _ = :sys.get_state(pid)
-    pid
-  end
-
   defp in_ms(ms), do: DateTime.add(DateTime.utc_now(), ms, :millisecond)
 
   defp window_ms, do: Application.fetch_env!(:let_it_bid, Auctions)[:anti_snipe_window_ms]
