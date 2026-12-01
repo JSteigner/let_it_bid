@@ -8,6 +8,8 @@ Every open auction runs as its own supervised process. Bids are applied one at a
 
 **Stack:** Elixir 1.20 · OTP 29 · Phoenix 1.8 · LiveView 1.2 · Postgres 18
 
+![An auction room: the current bid and high bidder (a house bot), the countdown, 2 people watching, the bid form and the bid history](docs/screenshots/room.png)
+
 ## What it shows
 
 - **One GenServer per auction**, started under a `DynamicSupervisor` and found by ID through a `Registry`.
@@ -19,6 +21,20 @@ Every open auction runs as its own supervised process. Bids are applied one at a
 - **The auction room.** The price, the high bidder, a countdown that runs in the browser, the bid history, and a live count of who's watching (Phoenix Presence). Bids are entered in dollars, prefilled with the minimum, or placed with a one-click "Bid $X" button. When the auction closes, the room shows who won, and the bidders in the room are told whether they won or lost.
 - **An event log for reporting.** Every bid, anti-snipe extension, close and server start is written to an `auction_events` table, in the same transaction as the change it records.
 - **A demo that looks after itself.** "Try it as a demo user" logs you in with a fresh account, no email needed. A supervised keeper process keeps four house auctions open, relists one whenever it closes, and deletes demo users and old demo auctions after a day. Three house bidders (shown as bots) counter-bid demo users a few seconds after they bid, so the price climbs while you watch.
+
+## Screenshots
+
+**The home page.** Open auctions with their condition, current price and a countdown, all updated live.
+
+![The home page listing four house auctions with condition badges, prices and countdowns](docs/screenshots/home.png)
+
+**After pressing "Crash this auction".** The server was killed and restarted. The price, the high bidder and the end time are unchanged, because they come back from Postgres.
+
+![The auction room with a banner saying the auction server crashed and restarted with the same top bid and end time](docs/screenshots/crash.png)
+
+**When the auction closes.** The winner gets a green flash, and the room shows the result.
+
+![A closed auction: a "Hooray you won!" flash, the winning bid, "Ended", and "Sold for $135.00 to Demo user"](docs/screenshots/closed.png)
 
 ## How it works
 
