@@ -28,6 +28,14 @@
     </div>
 
     <.input
+      field={@form[:condition]}
+      type="select"
+      label="Condition"
+      prompt="Choose a condition"
+      options={@condition_options}
+    />
+
+    <.input
       field={@form[:duration_minutes]}
       type="select"
       label="Bidding stays open for"

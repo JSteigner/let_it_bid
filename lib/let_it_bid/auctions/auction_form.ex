@@ -9,19 +9,23 @@ defmodule LetItBid.Auctions.AuctionForm do
 
   import Ecto.Changeset
 
-  @required_fields ~w[title starting_price min_increment duration_minutes]a
+  alias LetItBid.Auctions.Auction
+
+  @required_fields ~w[title starting_price min_increment duration_minutes condition]a
   @optional_fields ~w[description]a
   @fields @required_fields ++ @optional_fields
 
   @duration_options [{"5 minutes", 5}, {"15 minutes", 15}, {"1 hour", 60}, {"1 day", 1_440}]
   @max_price 1_000_000
+  @conditions Enum.map(Auction.condition_options(), &elem(&1, 1))
 
   @type t :: %__MODULE__{
           title: String.t() | nil,
           description: String.t() | nil,
           starting_price: Decimal.t() | nil,
           min_increment: Decimal.t() | nil,
-          duration_minutes: pos_integer() | nil
+          duration_minutes: pos_integer() | nil,
+          condition: Auction.condition() | nil
         }
 
   @primary_key false
@@ -31,6 +35,7 @@ defmodule LetItBid.Auctions.AuctionForm do
     field :starting_price, :decimal
     field :min_increment, :decimal
     field :duration_minutes, :integer
+    field :condition, Ecto.Enum, values: @conditions
   end
 
   @doc """
@@ -41,7 +46,8 @@ defmodule LetItBid.Auctions.AuctionForm do
 
   @doc """
   Validates the form: a title, positive prices in whole cents up to
-  $1,000,000, and one of `duration_options/0`.
+  $1,000,000, one of `duration_options/0`, and a condition from
+  `LetItBid.Auctions.Auction.condition_options/0`.
   """
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(form, attrs) do
@@ -63,7 +69,8 @@ defmodule LetItBid.Auctions.AuctionForm do
           description: String.t() | nil,
           starting_price_cents: pos_integer(),
           min_increment_cents: pos_integer(),
-          ends_at: DateTime.t()
+          ends_at: DateTime.t(),
+          condition: Auction.condition()
         }
   def to_auction_attrs(%__MODULE__{} = form, now) do
     %{
@@ -71,7 +78,8 @@ defmodule LetItBid.Auctions.AuctionForm do
       description: form.description,
       starting_price_cents: to_cents(form.starting_price),
       min_increment_cents: to_cents(form.min_increment),
-      ends_at: DateTime.add(now, form.duration_minutes, :minute)
+      ends_at: DateTime.add(now, form.duration_minutes, :minute),
+      condition: form.condition
     }
   end
 

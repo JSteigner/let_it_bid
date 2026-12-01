@@ -24,6 +24,11 @@ defmodule LetItBidWeb.AuctionLive.Index do
   def handle_info({event, _auction}, socket) when event in [:auction_created, :auction_closed],
     do: {:noreply, stream(socket, :auctions, Auctions.list_open_auctions(), reset: true)}
 
-  defp refresh_row(socket, auction_id),
-    do: stream_insert(socket, :auctions, Auctions.get_listing!(auction_id))
+  # A restarted server changes nothing on the list.
+  def handle_info({:server_started, _auction_id}, socket), do: {:noreply, socket}
+
+  defp refresh_row(socket, auction_id) do
+    {:ok, auction} = Auctions.fetch_auction(auction_id)
+    stream_insert(socket, :auctions, auction)
+  end
 end

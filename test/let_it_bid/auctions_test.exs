@@ -1,12 +1,63 @@
 defmodule LetItBid.AuctionsTest do
   use LetItBid.DataCase, async: true
 
+  alias LetItBid.Accounts.{Scope, User}
   alias LetItBid.Auctions
-  alias LetItBid.Auctions.Auction
+  alias LetItBid.Auctions.{Auction, Bid, Event}
 
   describe "duration_options/0" do
-    test "offers the form's durations" do
-      assert Auctions.duration_options() == LetItBid.Auctions.AuctionForm.duration_options()
+    test "offers 5 minutes, 15 minutes, 1 hour and 1 day" do
+      assert Auctions.duration_options() == [
+               {"5 minutes", 5},
+               {"15 minutes", 15},
+               {"1 hour", 60},
+               {"1 day", 1_440}
+             ]
+    end
+  end
+
+  describe "bidder_outcome/2" do
+    setup do
+      %{you: Scope.for_user(%User{id: 1}), other_bid: %Bid{bidder_id: 2}}
+    end
+
+    test "is :won when your bid won", %{you: you} do
+      your_bid = %Bid{bidder_id: 1}
+
+      assert Auctions.bidder_outcome(closed_room([your_bid]), you) == :won
+    end
+
+    test "is :lost when you bid but someone else won", %{you: you, other_bid: other_bid} do
+      your_bid = %Bid{bidder_id: 1}
+
+      assert Auctions.bidder_outcome(closed_room([other_bid, your_bid]), you) == :lost
+    end
+
+    test "is :none when you never bid", %{you: you, other_bid: other_bid} do
+      assert Auctions.bidder_outcome(closed_room([other_bid]), you) == :none
+    end
+
+    test "is :none for a logged-out visitor", %{other_bid: other_bid} do
+      assert Auctions.bidder_outcome(closed_room([other_bid]), nil) == :none
+    end
+
+    test "is :none while the auction is still open", %{you: you} do
+      your_bid = %Bid{bidder_id: 1}
+      room = %{auction: %Auction{status: :open}, bids: [your_bid], top_bid: your_bid}
+
+      assert Auctions.bidder_outcome(room, you) == :none
+    end
+  end
+
+  describe "condition_options/0" do
+    test "offers the toy conditions, best first" do
+      assert Auctions.condition_options() == [
+               {"Mint in box", :mint_in_box},
+               {"New in box", :new_in_box},
+               {"Opened (complete)", :opened_complete},
+               {"Loose", :loose},
+               {"Damaged box", :damaged_box}
+             ]
     end
   end
 
@@ -62,19 +113,97 @@ defmodule LetItBid.AuctionsTest do
     end
   end
 
-  describe "get_listing!/1" do
+  describe "fetch_room/1" do
+    test "returns the auction, its bids highest first, the top bid and the minimum" do
+      auction = auction_fixture(starting_price_cents: 1_000, min_increment_cents: 100)
+      low = bid_fixture(auction, amount_cents: 1_200)
+      high = bid_fixture(auction, amount_cents: 1_500)
+
+      assert {:ok, room} = Auctions.fetch_room(auction.id)
+
+      assert room.auction.id == auction.id
+      assert room.auction.top_bid_cents == 1_500
+      assert Enum.map(room.bids, & &1.id) == [high.id, low.id]
+      assert room.top_bid.id == high.id
+      assert room.top_bid.bidder.email
+      assert room.minimum_cents == 1_600
+    end
+
+    test "has no top bid and the starting price as minimum when nobody has bid" do
+      auction = auction_fixture(starting_price_cents: 1_000)
+
+      assert {:ok, %{bids: [], top_bid: nil, minimum_cents: 1_000}} =
+               Auctions.fetch_room(auction.id)
+    end
+
+    test "returns :not_found for an unknown auction" do
+      assert Auctions.fetch_room(-1) == {:error, :not_found}
+    end
+  end
+
+  describe "new_bid_form/1" do
+    test "prefills the amount with the minimum, in dollars" do
+      changeset = Auctions.new_bid_form(1_600)
+
+      assert Ecto.Changeset.get_field(changeset, :amount) == Decimal.new("16.00")
+    end
+  end
+
+  describe "minimum_next_bid/1" do
+    test "is the starting price when nobody has bid" do
+      auction = auction_fixture(starting_price_cents: 1_000)
+      {:ok, auction} = Auctions.fetch_auction(auction.id)
+
+      assert Auctions.minimum_next_bid(auction) == 1_000
+    end
+
+    test "is the top bid plus the increment once someone has bid" do
+      auction = auction_fixture(starting_price_cents: 1_000, min_increment_cents: 100)
+      bid_fixture(auction, amount_cents: 1_500)
+      {:ok, auction} = Auctions.fetch_auction(auction.id)
+
+      assert Auctions.minimum_next_bid(auction) == 1_600
+    end
+  end
+
+  describe "viewers_topic/1" do
+    test "is per auction, and separate from the auction's event topic" do
+      refute Auctions.viewers_topic(1) == Auctions.viewers_topic(2)
+      refute Auctions.viewers_topic(1) == Auctions.topic(1)
+    end
+  end
+
+  describe "change_bid_form/1" do
+    test "returns a changeset that validates the amount" do
+      errors =
+        %{"amount" => "0"}
+        |> Auctions.change_bid_form()
+        |> errors_on()
+
+      assert %{amount: ["must be greater than 0"]} = errors
+    end
+  end
+
+  describe "fetch_auction/1" do
     test "returns the auction with its seller and top bid" do
       auction = auction_fixture()
       bid_fixture(auction, amount_cents: 1_200)
 
-      listing = Auctions.get_listing!(auction.id)
+      assert {:ok, fetched} = Auctions.fetch_auction(auction.id)
 
-      assert listing.top_bid_cents == 1_200
-      assert listing.seller.email
+      assert fetched.id == auction.id
+      assert fetched.top_bid_cents == 1_200
+      assert fetched.seller.email
     end
 
-    test "raises for an unknown auction" do
-      assert_raise Ecto.NoResultsError, fn -> Auctions.get_listing!(-1) end
+    test "returns closed auctions too" do
+      closed = auction_fixture(status: :closed)
+
+      assert {:ok, %Auction{status: :closed}} = Auctions.fetch_auction(closed.id)
+    end
+
+    test "returns :not_found for an unknown auction" do
+      assert Auctions.fetch_auction(-1) == {:error, :not_found}
     end
   end
 
@@ -153,6 +282,24 @@ defmodule LetItBid.AuctionsTest do
       assert {:error, changeset} = Auctions.insert_bid(auction.id, user_fixture().id, 0)
       assert "must be greater than 0" in errors_on(changeset).amount_cents
     end
+
+    test "records a bid_placed event" do
+      auction = auction_fixture()
+      bidder = user_fixture()
+
+      {:ok, bid} = Auctions.insert_bid(auction.id, bidder.id, 1_000)
+
+      assert [%Event{type: :bid_placed, data: data}] = Auctions.list_events(auction.id)
+      assert data == %{"bid_id" => bid.id, "bidder_id" => bidder.id, "amount_cents" => 1_000}
+    end
+
+    test "records no event for a rejected bid" do
+      auction = auction_fixture()
+
+      {:error, _changeset} = Auctions.insert_bid(auction.id, user_fixture().id, 0)
+
+      assert Auctions.list_events(auction.id) == []
+    end
   end
 
   describe "extend/2" do
@@ -162,6 +309,16 @@ defmodule LetItBid.AuctionsTest do
 
       assert :ok = Auctions.extend(auction.id, new_ends_at)
       assert Auctions.get_auction!(auction.id).ends_at == new_ends_at
+    end
+
+    test "records an extended event with the new end time" do
+      auction = auction_fixture()
+      new_ends_at = DateTime.add(auction.ends_at, 30, :second)
+
+      :ok = Auctions.extend(auction.id, new_ends_at)
+
+      assert [%Event{type: :extended, data: data}] = Auctions.list_events(auction.id)
+      assert data == %{"ends_at" => DateTime.to_iso8601(new_ends_at)}
     end
   end
 
@@ -175,11 +332,54 @@ defmodule LetItBid.AuctionsTest do
       assert closed.winning_bid_id == bid.id
     end
 
+    test "records a closed event with the winning bid" do
+      auction = auction_fixture()
+      bid = bid_fixture(auction)
+
+      {:ok, _closed} = Auctions.close(auction.id, bid.id)
+
+      assert [%Event{type: :closed, data: %{"winning_bid_id" => winning_bid_id}}] =
+               Auctions.list_events(auction.id)
+
+      assert winning_bid_id == bid.id
+    end
+
     test "closes an auction with no bids and no winner" do
       auction = auction_fixture()
 
       assert {:ok, %Auction{status: :closed, winning_bid_id: nil}} =
                Auctions.close(auction.id, nil)
     end
+  end
+
+  describe "record_server_start/1" do
+    test "records a server_started event" do
+      auction = auction_fixture()
+
+      assert :ok = Auctions.record_server_start(auction.id)
+      assert [%Event{type: :server_started}] = Auctions.list_events(auction.id)
+    end
+  end
+
+  describe "list_events/1" do
+    test "lists one auction's events, oldest first" do
+      auction = auction_fixture()
+      other = auction_fixture()
+      :ok = Auctions.record_server_start(auction.id)
+      {:ok, _bid} = Auctions.insert_bid(auction.id, user_fixture().id, 1_000)
+      :ok = Auctions.record_server_start(other.id)
+
+      types =
+        auction.id
+        |> Auctions.list_events()
+        |> Enum.map(& &1.type)
+
+      assert types == [:server_started, :bid_placed]
+    end
+  end
+
+  # A closed auction's room with these bids, highest first.
+  defp closed_room(bids) do
+    %{auction: %Auction{status: :closed}, bids: bids, top_bid: List.first(bids)}
   end
 end

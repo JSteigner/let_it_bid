@@ -4,8 +4,10 @@ defmodule LetItBid.Demo.Keeper do
   house auction closes, and cleans up expired demo data every hour (see
   `LetItBid.Demo`).
 
-  Turned off in tests with `config :let_it_bid, start_demo_keeper: false`;
-  tests start it with `enabled: true`.
+  The application doesn't start it in the test environment
+  (`config :let_it_bid, start_demo_keeper: false` in `config/test.exs`), so
+  it can't create or delete data during unrelated tests. Its own tests start
+  it themselves by passing `enabled: true` to `start_link/1`.
   """
 
   use GenServer
@@ -15,6 +17,10 @@ defmodule LetItBid.Demo.Keeper do
   alias LetItBid.Auctions
   alias LetItBid.Auctions.Auction
   alias LetItBid.Demo
+
+  # Auction events on the all-auctions topic that need nothing from the
+  # keeper. A house auction closing is handled by its own clause first.
+  @ignored_events ~w[auction_closed auction_created bid_placed auction_extended server_started]a
 
   @doc """
   Starts the keeper, or returns `:ignore` when it's turned off.
@@ -74,10 +80,9 @@ defmodule LetItBid.Demo.Keeper do
 
   # A cleanup timer that was replaced, and other auctions' events.
   def handle_info({:cleanup, _stale_ref}, state), do: {:noreply, state}
-  def handle_info({:auction_closed, _auction}, state), do: {:noreply, state}
-  def handle_info({:auction_created, _auction}, state), do: {:noreply, state}
-  def handle_info({:bid_placed, _bid}, state), do: {:noreply, state}
-  def handle_info({:auction_extended, _id, _ends_at}, state), do: {:noreply, state}
+
+  def handle_info(event, state) when elem(event, 0) in @ignored_events,
+    do: {:noreply, state}
 
   defp schedule_cleanup(state) do
     ref = make_ref()

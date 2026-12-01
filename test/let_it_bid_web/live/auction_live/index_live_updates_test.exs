@@ -53,6 +53,4 @@ defmodule LetItBidWeb.AuctionLive.IndexLiveUpdatesTest do
 
     refute has_element?(lv, "#auctions-#{auction.id}")
   end
-
-  defp in_ms(ms), do: DateTime.add(DateTime.utc_now(), ms, :millisecond)
 end

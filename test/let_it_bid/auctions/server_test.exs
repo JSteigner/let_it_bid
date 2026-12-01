@@ -36,7 +36,8 @@ defmodule LetItBid.Auctions.ServerTest do
         "title" => "Brass telescope",
         "starting_price" => "12.50",
         "min_increment" => "1",
-        "duration_minutes" => "15"
+        "duration_minutes" => "15",
+        "condition" => "loose"
       }
 
       before = DateTime.utc_now()
@@ -45,8 +46,57 @@ defmodule LetItBid.Auctions.ServerTest do
       assert auction.seller_id == seller.user.id
       assert auction.starting_price_cents == 1_250
       assert auction.min_increment_cents == 100
+      assert auction.condition == :loose
       assert DateTime.diff(auction.ends_at, before, :second) in 900..901
       assert server_running?(auction.id)
+    end
+  end
+
+  describe "place_bid_from_form/3" do
+    test "places a bid entered in dollars", %{seller: seller, bidder: bidder} do
+      auction = live_auction_fixture(seller, starting_price_cents: 1_000)
+
+      assert {:ok, %Bid{amount_cents: 1_550}} =
+               Auctions.place_bid_from_form(bidder, auction.id, %{"amount" => "15.50"})
+    end
+
+    test "returns the form's errors for an invalid amount", %{seller: seller, bidder: bidder} do
+      auction = live_auction_fixture(seller)
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               Auctions.place_bid_from_form(bidder, auction.id, %{"amount" => "0"})
+
+      assert %{amount: ["must be greater than 0"]} = errors_on(changeset)
+    end
+
+    test "passes on the auction's rejection", %{seller: seller, bidder: bidder} do
+      auction = live_auction_fixture(seller, starting_price_cents: 1_000)
+
+      assert Auctions.place_bid_from_form(bidder, auction.id, %{"amount" => "9.99"}) ==
+               {:error, :too_low}
+    end
+  end
+
+  describe "crash_server/2" do
+    test "kills a running server, which comes back with the same top bid",
+         %{seller: seller, bidder: bidder} do
+      auction_id = live_auction_fixture(seller).id
+      {:ok, _bid} = Auctions.place_bid(bidder, auction_id, 1_500)
+      :ok = Auctions.subscribe(auction_id)
+      pid = Server.whereis(auction_id)
+      ref = Process.monitor(pid)
+
+      assert Auctions.crash_server(bidder, auction_id) == {:ok, :crashed}
+
+      assert_receive {:DOWN, ^ref, :process, ^pid, :killed}
+      assert_receive {:server_started, ^auction_id}
+      assert Auctions.place_bid(bidder, auction_id, 1_550) == {:error, :too_low}
+    end
+
+    test "returns :not_running when the auction has no server", %{bidder: bidder} do
+      auction = auction_fixture()
+
+      assert Auctions.crash_server(bidder, auction.id) == {:error, :not_running}
     end
   end
 
@@ -55,11 +105,10 @@ defmodule LetItBid.Auctions.ServerTest do
          %{seller: seller, bidder: bidder} do
       :ok = Auctions.subscribe_all()
 
-      auction = live_auction_fixture(seller, ends_at: in_ms(300))
-      auction_id = auction.id
+      auction_id = live_auction_fixture(seller, ends_at: in_ms(300)).id
       assert_receive {:auction_created, %Auction{id: ^auction_id}}
 
-      {:ok, bid} = Auctions.place_bid(bidder, auction.id, 1_000)
+      {:ok, bid} = Auctions.place_bid(bidder, auction_id, 1_000)
       assert_receive {:bid_placed, ^bid}
       assert_receive {:auction_extended, ^auction_id, _ends_at}
 
@@ -193,15 +242,14 @@ defmodule LetItBid.Auctions.ServerTest do
     test "a bid inside the window extends the auction and delays the close",
          %{seller: seller, bidder: bidder} do
       original_ends_at = in_ms(300)
-      auction = live_auction_fixture(seller, ends_at: original_ends_at)
-      :ok = Auctions.subscribe(auction.id)
-      auction_id = auction.id
+      auction_id = live_auction_fixture(seller, ends_at: original_ends_at).id
+      :ok = Auctions.subscribe(auction_id)
 
-      assert {:ok, _} = Auctions.place_bid(bidder, auction.id, 1_000)
+      assert {:ok, _} = Auctions.place_bid(bidder, auction_id, 1_000)
 
       assert_receive {:auction_extended, ^auction_id, new_ends_at}
       assert DateTime.after?(new_ends_at, original_ends_at)
-      assert Auctions.get_auction!(auction.id).ends_at == new_ends_at
+      assert Auctions.get_auction!(auction_id).ends_at == new_ends_at
 
       refute_receive {:auction_closed, _}, 400
       assert_receive {:auction_closed, %Auction{}}, extension_ms() + 1_000
@@ -331,6 +379,24 @@ defmodule LetItBid.Auctions.ServerTest do
       assert_receive {:auction_closed, %Auction{winning_bid_id: winner_id}}, 3_000
       assert winner_id == bid.id
     end
+
+    test "a server records and broadcasts each start, including after a crash",
+         %{seller: seller} do
+      :ok = Auctions.subscribe_all()
+      auction_id = live_auction_fixture(seller).id
+      assert_receive {:server_started, ^auction_id}
+
+      kill_and_await_restart(auction_id)
+
+      assert_receive {:server_started, ^auction_id}
+
+      types =
+        auction_id
+        |> Auctions.list_events()
+        |> Enum.map(& &1.type)
+
+      assert types == [:server_started, :server_started]
+    end
   end
 
   defp kill_and_await_restart(auction_id) do
@@ -344,8 +410,6 @@ defmodule LetItBid.Auctions.ServerTest do
     assert is_pid(new_pid) and new_pid != pid
     new_pid
   end
-
-  defp in_ms(ms), do: DateTime.add(DateTime.utc_now(), ms, :millisecond)
 
   defp window_ms, do: Application.fetch_env!(:let_it_bid, Auctions)[:anti_snipe_window_ms]
 

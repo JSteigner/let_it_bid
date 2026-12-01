@@ -122,6 +122,20 @@ Credo can't check these, so follow them by hand:
 
   Inside an existing chain, use `then/2` for a step that takes the value in another position (the `struct!/2` step above). If a later step needs the value again, bind it to a variable, or end the chain with a small helper that returns it (e.g. `wait_until_idle/1`).
 
+  The builder exception doesn't cover `errors_on/1`: in tests, build the errors with a pipe bound to a variable, then assert on it, so no pipe hangs off the `assert`:
+  ```elixir
+  # not this
+  assert %{type: ["can't be blank"]} = errors_on(Event.changeset(%Event{}, %{}))
+
+  # this
+  errors =
+    %Event{}
+    |> Event.changeset(%{})
+    |> errors_on()
+
+  assert %{type: ["can't be blank"]} = errors
+  ```
+
 - Private functions (`defp`) go at the bottom of the module, after every public function, in tests too (after the last `test`/`describe`). Generated auth code predates this rule; don't reorder it unless you're already changing that module.
 - After the directives come module attributes, `defstruct`, then `@type`. Put a blank line between each group, including after the `@moduledoc`:
   ```elixir

@@ -60,7 +60,7 @@ defmodule LetItBid.Auctions.Server do
   @impl true
   def handle_continue(:load, %{id: auction_id} = state) do
     case Auctions.load_state(auction_id) do
-      {:ok, %{status: :open} = loaded} -> {:noreply, schedule_close(loaded)}
+      {:ok, %{status: :open} = loaded} -> {:noreply, start_open(loaded)}
       {:ok, %{status: :closed}} -> {:stop, :normal, state}
       {:error, :not_found} -> {:stop, :normal, state}
     end
@@ -94,6 +94,14 @@ defmodule LetItBid.Auctions.Server do
   def handle_info({:close, _stale_ref}, state), do: {:noreply, state}
 
   defp process_name(auction_id), do: {:via, Registry, {@registry, auction_id}}
+
+  # Every start of an open auction's server (creation, boot or a crash
+  # restart) is recorded and announced, then the close timer is scheduled.
+  defp start_open(state) do
+    :ok = Auctions.record_server_start(state.id)
+    broadcast(state, {:server_started, state.id})
+    schedule_close(state)
+  end
 
   defp maybe_extend(state, now) do
     config = Application.fetch_env!(:let_it_bid, Auctions)

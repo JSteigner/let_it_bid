@@ -35,8 +35,13 @@ config :let_it_bid, LetItBid.Auctions,
   anti_snipe_window_ms: 500,
   anti_snipe_extension_ms: 1_000
 
-# Tests start the demo keeper themselves; durations are short and fixed-range
+# A short restart banner, so the auto-hide test doesn't wait 8 seconds
+config :let_it_bid, LetItBidWeb.AuctionLive.Show, restart_banner_ms: 500
+
+# Tests start the demo keeper and house bidders themselves; durations are
+# short and fixed-range
 config :let_it_bid, start_demo_keeper: false
+config :let_it_bid, start_demo_bidders: false
 
 config :let_it_bid, LetItBid.Demo,
   listings: 2,

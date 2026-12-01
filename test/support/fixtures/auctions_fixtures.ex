@@ -22,7 +22,8 @@ defmodule LetItBid.AuctionsFixtures do
       description: Faker.Lorem.sentence(),
       starting_price_cents: 1_000,
       min_increment_cents: 100,
-      ends_at: DateTime.add(DateTime.utc_now(), 1, :hour)
+      ends_at: DateTime.add(DateTime.utc_now(), 1, :hour),
+      condition: :new_in_box
     })
   end
 
@@ -56,6 +57,10 @@ defmodule LetItBid.AuctionsFixtures do
     {:ok, auction} = Auctions.create_auction(scope, valid_auction_attributes(attrs))
     auction
   end
+
+  @doc "A time `ms` milliseconds from now, for auctions that end during a test."
+  @spec in_ms(integer()) :: DateTime.t()
+  def in_ms(ms), do: DateTime.add(DateTime.utc_now(), ms, :millisecond)
 
   @doc "Whether a server is running for the auction."
   @spec server_running?(integer()) :: boolean()

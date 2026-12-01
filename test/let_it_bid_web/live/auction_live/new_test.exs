@@ -19,6 +19,12 @@ defmodule LetItBidWeb.AuctionLive.NewTest do
       assert has_element?(lv, ~s|#auction-form input[name="auction_form[starting_price]"]|)
       assert has_element?(lv, ~s|#auction-form input[name="auction_form[min_increment]"]|)
       assert has_element?(lv, ~s|#auction-form option[value="15"]|, "15 minutes")
+
+      assert has_element?(
+               lv,
+               ~s|#auction-form select[name="auction_form[condition]"] option[value="mint_in_box"]|,
+               "Mint in box"
+             )
     end
 
     test "shows errors as the seller types", %{conn: conn} do

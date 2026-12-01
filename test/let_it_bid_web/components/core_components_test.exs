@@ -15,6 +15,15 @@ defmodule LetItBidWeb.CoreComponentsTest do
     end
   end
 
+  describe "flash/1" do
+    test "renders a green success flash" do
+      assigns = %{}
+      html = rendered_to_string(~H|<.flash kind={:success} flash={%{"success" => "Done!"}} />|)
+
+      assert [_alert] = find(html, "#flash-success .alert.alert-success", "Done!")
+    end
+  end
+
   describe "input/1" do
     test "renders a hidden input" do
       assigns = %{}

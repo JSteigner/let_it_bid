@@ -1,0 +1,44 @@
+<Layouts.app flash={@flash} current_scope={@current_scope}>
+  <div :if={@auction} id="room" class="space-y-6">
+    <.link navigate={~p"/"} id="back-link" class="text-sm text-base-content/70 hover:underline">
+      ← All auctions
+    </.link>
+
+    <div :if={@restarted?} id="restart-banner" role="status" class="alert alert-info">
+      <p class="flex-1">
+        The auction server crashed and restarted with the same top bid and end time.
+      </p>
+      <button
+        type="button"
+        id="restart-dismiss"
+        phx-click="dismiss_restart"
+        class="cursor-pointer"
+        aria-label="Dismiss"
+      >
+        <.icon name="hero-x-mark" class="size-5 opacity-60 hover:opacity-100" />
+      </button>
+    </div>
+
+    <.auction_details auction={@auction} top_bid={@top_bid} />
+
+    <p id="auction-viewers" class="text-sm text-base-content/60">{@viewer_count} watching</p>
+
+    <.bid_panel
+      auction={@auction}
+      current_scope={@current_scope}
+      form={@form}
+      minimum_cents={@minimum_cents}
+      top_bid={@top_bid}
+    />
+
+    <section class="space-y-2">
+      <h2 class="font-semibold">Bids</h2>
+      <ul id="bids" phx-update="stream" class="divide-y divide-base-300">
+        <li id="bids-empty" class="hidden only:block py-2 text-sm text-base-content/60">
+          No bids yet.
+        </li>
+        <.bid_row :for={{id, bid} <- @streams.bids} id={id} bid={bid} />
+      </ul>
+    </section>
+  </div>
+</Layouts.app>

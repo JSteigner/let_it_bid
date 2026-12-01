@@ -29,12 +29,19 @@ config :let_it_bid, LetItBid.Auctions,
   anti_snipe_window_ms: 10_000,
   anti_snipe_extension_ms: 10_000
 
-# House auctions kept open by LetItBid.Demo.Keeper, and demo cleanup.
+# House auctions kept open by LetItBid.Demo.Keeper, demo cleanup, and the
+# house bidders (LetItBid.Demo.Bidders) that counter-bid demo users up to
+# max_price_multiple times the starting price.
 config :let_it_bid, LetItBid.Demo,
   listings: 4,
   duration_ms: 180_000..600_000,
   cleanup_interval_ms: :timer.hours(1),
-  max_age_ms: :timer.hours(24)
+  max_age_ms: :timer.hours(24),
+  bidder_delay_ms: 2_000..6_000,
+  max_price_multiple: 3
+
+# How long the auction room shows the "server restarted" banner.
+config :let_it_bid, LetItBidWeb.AuctionLive.Show, restart_banner_ms: 8_000
 
 # Configure the endpoint
 config :let_it_bid, LetItBidWeb.Endpoint,

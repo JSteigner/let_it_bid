@@ -13,6 +13,7 @@ defmodule LetItBidWeb.AuctionLive.New do
     {:ok,
      assign(socket,
        duration_options: Auctions.duration_options(),
+       condition_options: Auctions.condition_options(),
        form: to_form(Auctions.change_auction_form())
      )}
   end
