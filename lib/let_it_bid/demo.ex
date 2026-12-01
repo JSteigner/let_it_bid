@@ -18,6 +18,16 @@ defmodule LetItBid.Demo do
   @house_email "house@letitbid.invalid"
   @former_demo_email "former-demo@letitbid.invalid"
 
+  @house_bidder_emails ~w[
+    vinyl.vault@letitbid.invalid
+    mint.condition@letitbid.invalid
+    shelf.hunter@letitbid.invalid
+  ]
+
+  # House bidders stay out of an auction's last 5 seconds, so a demo user who
+  # bids at the very end can win.
+  @bidders_quiet_ms 5_000
+
   # Read at compile time: a bad file fails the build, and editing it
   # recompiles this module. Keys become atoms from this trusted file only.
   @catalog_path Path.expand("../../priv/demo/catalog.json", __DIR__)
@@ -45,6 +55,51 @@ defmodule LetItBid.Demo do
   """
   @spec former_demo_user!() :: User.t()
   def former_demo_user!, do: get_or_create_user!(@former_demo_email, true)
+
+  @doc """
+  The house bidders that counter-bid demo users on house auctions (see
+  `LetItBid.Demo.Bidders`). Confirmed, non-demo accounts, so cleanup keeps
+  them. Created on first use.
+  """
+  @spec house_bidders!() :: [User.t()]
+  def house_bidders!, do: Enum.map(@house_bidder_emails, &get_or_create_user!(&1, false))
+
+  @doc """
+  The house bidders' emails, for marking them as bots where names are shown.
+  """
+  @spec house_bidder_emails() :: [String.t()]
+  def house_bidder_emails, do: @house_bidder_emails
+
+  @doc """
+  Decides whether a house bidder should outbid the room's top bidder at `now`.
+
+  Returns `{:bid, minimum_cents}` when the auction is a house auction, still
+  open with at least 5 seconds left, its top bid is a demo user's, and the
+  minimum next bid is at most `max_price_multiple` times the starting price;
+  otherwise `:skip`. The cap and the quiet last seconds let a demo user win.
+  """
+  @spec counter_bid(Auctions.room(), pos_integer(), DateTime.t()) :: {:bid, pos_integer()} | :skip
+  def counter_bid(
+        %{
+          auction: %Auction{
+            status: :open,
+            seller: %User{email: @house_email},
+            starting_price_cents: starting_price_cents,
+            ends_at: ends_at
+          },
+          top_bid: %Bid{bidder: %User{demo: true}},
+          minimum_cents: minimum_cents
+        },
+        max_price_multiple,
+        now
+      )
+      when minimum_cents <= starting_price_cents * max_price_multiple do
+    if DateTime.diff(ends_at, now, :millisecond) >= @bidders_quiet_ms,
+      do: {:bid, minimum_cents},
+      else: :skip
+  end
+
+  def counter_bid(_room, _max_price_multiple, _now), do: :skip
 
   @doc """
   Creates house auctions until `target` are open. Returns the new ones.

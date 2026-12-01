@@ -13,6 +13,7 @@ defmodule LetItBidWeb.AuctionComponents do
   alias LetItBidWeb.Format
 
   @house_email LetItBid.Demo.house_email()
+  @house_bidder_emails LetItBid.Demo.house_bidder_emails()
   @condition_labels Map.new(LetItBid.Auctions.condition_options(), fn {label, value} ->
                       {value, label}
                     end)
@@ -183,6 +184,9 @@ defmodule LetItBidWeb.AuctionComponents do
   defp high_bidder_label(_auction), do: "High bidder"
 
   defp user_name(%{email: @house_email}), do: "LetItBid House"
+
+  defp user_name(%{email: email}) when email in @house_bidder_emails,
+    do: "#{local_part(email)} (bot)"
 
   defp user_name(%{demo: true}), do: "Demo user"
   defp user_name(%{email: email}), do: local_part(email)

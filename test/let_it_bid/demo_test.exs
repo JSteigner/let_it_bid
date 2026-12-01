@@ -34,6 +34,80 @@ defmodule LetItBid.DemoTest do
     end
   end
 
+  describe "house_bidders!/0" do
+    test "creates three confirmed, non-demo house bidders once, then returns them" do
+      bidders = Demo.house_bidders!()
+
+      assert Enum.map(bidders, & &1.email) == ~w[
+               vinyl.vault@letitbid.invalid
+               mint.condition@letitbid.invalid
+               shelf.hunter@letitbid.invalid
+             ]
+
+      assert Enum.all?(bidders, & &1.confirmed_at)
+      refute Enum.any?(bidders, & &1.demo)
+
+      again = Demo.house_bidders!()
+      assert Enum.map(again, & &1.id) == Enum.map(bidders, & &1.id)
+    end
+  end
+
+  describe "house_bidder_emails/0" do
+    test "lists the house bidders' emails" do
+      emails = Enum.map(Demo.house_bidders!(), & &1.email)
+
+      assert Demo.house_bidder_emails() == emails
+    end
+  end
+
+  describe "counter_bid/3" do
+    setup do
+      %{now: DateTime.utc_now()}
+    end
+
+    test "bids the minimum when a demo user has the top bid on a house auction", %{now: now} do
+      assert Demo.counter_bid(room(), 3, now) == {:bid, 1_100}
+    end
+
+    test "bids when the minimum is exactly at the cap", %{now: now} do
+      assert Demo.counter_bid(room(minimum_cents: 3_000), 3, now) == {:bid, 3_000}
+    end
+
+    test "skips when the minimum is over the cap", %{now: now} do
+      assert Demo.counter_bid(room(minimum_cents: 3_001), 3, now) == :skip
+    end
+
+    test "bids with exactly 5 seconds left", %{now: now} do
+      ends_at = DateTime.add(now, 5_000, :millisecond)
+
+      assert Demo.counter_bid(room(ends_at: ends_at), 3, now) == {:bid, 1_100}
+    end
+
+    test "skips in the last 5 seconds, so a demo user can win at the end", %{now: now} do
+      ends_at = DateTime.add(now, 4_999, :millisecond)
+
+      assert Demo.counter_bid(room(ends_at: ends_at), 3, now) == :skip
+    end
+
+    test "skips a closed auction", %{now: now} do
+      assert Demo.counter_bid(room(status: :closed), 3, now) == :skip
+    end
+
+    test "skips an auction the house isn't selling", %{now: now} do
+      assert Demo.counter_bid(room(seller_email: "someone@example.com"), 3, now) == :skip
+    end
+
+    test "skips when the top bidder isn't a demo user", %{now: now} do
+      real_bid = %Bid{bidder: %User{demo: false}}
+
+      assert Demo.counter_bid(room(top_bid: real_bid), 3, now) == :skip
+    end
+
+    test "skips an auction with no bids", %{now: now} do
+      assert Demo.counter_bid(room(top_bid: nil), 3, now) == :skip
+    end
+  end
+
   describe "delete_expired/1" do
     test "deletes closed house auctions that ended before the cutoff, with their bids" do
       house = Demo.house_seller!()
@@ -119,4 +193,27 @@ defmodule LetItBid.DemoTest do
   defp hours_ago(hours), do: DateTime.add(DateTime.utc_now(), -hours, :hour)
 
   defp in_a_minute, do: DateTime.add(DateTime.utc_now(), 1, :minute)
+
+  # A room as `Auctions.fetch_room/1` returns it: by default a house auction
+  # starting at $10.00, ending in an hour, whose top bid is a demo user's,
+  # with an $11.00 minimum.
+  defp room(overrides \\ []) do
+    in_an_hour = DateTime.add(DateTime.utc_now(), 1, :hour)
+
+    auction = %Auction{
+      status: Keyword.get(overrides, :status, :open),
+      seller: %User{email: Keyword.get(overrides, :seller_email, Demo.house_email())},
+      starting_price_cents: 1_000,
+      ends_at: Keyword.get(overrides, :ends_at, in_an_hour)
+    }
+
+    top_bid = Keyword.get(overrides, :top_bid, %Bid{bidder: %User{demo: true}})
+
+    %{
+      auction: auction,
+      bids: List.wrap(top_bid),
+      top_bid: top_bid,
+      minimum_cents: Keyword.get(overrides, :minimum_cents, 1_100)
+    }
+  end
 end

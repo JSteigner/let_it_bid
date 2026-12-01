@@ -1,6 +1,8 @@
 defmodule LetItBidWeb.AuctionLive.ShowTest do
   use LetItBidWeb.ConnCase, async: true
 
+  alias LetItBid.Demo
+
   describe "the room" do
     test "shows the auction's title, condition, seller, price and countdown", %{conn: conn} do
       seller = user_fixture(email: "maria.s@example.com")
@@ -37,6 +39,17 @@ defmodule LetItBidWeb.AuctionLive.ShowTest do
       {:ok, lv, _html} = live(conn, ~p"/auctions/#{auction.id}")
 
       refute has_element?(lv, "#auction-high-bidder")
+    end
+
+    test "marks a house bidder as a bot", %{conn: conn} do
+      auction = auction_fixture()
+      [bot | _others] = Demo.house_bidders!()
+      bid = bid_fixture(auction, bidder: bot)
+
+      {:ok, lv, _html} = live(conn, ~p"/auctions/#{auction.id}")
+
+      assert has_element?(lv, "#bids-#{bid.id}", "vinyl.vault (bot)")
+      assert has_element?(lv, "#auction-high-bidder", "vinyl.vault (bot)")
     end
 
     test "lists the bids, highest first, with bidder names", %{conn: conn} do

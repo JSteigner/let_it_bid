@@ -26,6 +26,9 @@ defmodule LetItBid.Application do
       # counts open ones from Postgres, so it doesn't wait for the Rehydrator.
       # Runs before the Endpoint so the house listings exist before requests.
       LetItBid.Demo.Keeper,
+      # Counter-bids demo users on house auctions (needs PubSub, Repo and the
+      # auction servers). Order relative to the Keeper doesn't matter.
+      LetItBid.Demo.Bidders,
       # Start to serve requests, typically the last entry
       LetItBidWeb.Endpoint
     ]
