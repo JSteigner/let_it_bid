@@ -1,6 +1,6 @@
 # LetItBid
 
-A live auction house for collectible toys, built with Elixir, Phoenix LiveView,OTP and Metabase reporting.
+A live auction house for collectible toys, built with Elixir, Phoenix LiveView, OTP and Metabase reporting.
 
 Every open auction runs as its own supervised process. Bids are applied one at a time, everyone watching sees them instantly, and when an auction process crashes it comes back exactly where it was, because Postgres, not the process, holds the truth. The name is a nod to Erlang's "let it crash" and The Beatles "Let it Be".
 
