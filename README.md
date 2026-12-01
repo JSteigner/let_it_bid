@@ -1,10 +1,10 @@
 # LetItBid
 
-A live auction house built with Elixir, Phoenix LiveView and OTP.
+A live auction house for collectible toys, built with Elixir, Phoenix LiveView and OTP.
 
 Every open auction runs as its own supervised process. Bids are applied one at a time, everyone watching sees them instantly, and when an auction process crashes it comes back exactly where it was, because Postgres, not the process, holds the truth. The name is a nod to Erlang's "let it crash" and The Beatles "Let it Be".
 
-> **Status: work in progress.** The auction engine is done and tested: bidding rules, anti-sniping, one process per auction, crash recovery, and restart after a deploy. The first pages are in: a live auction list, a page to sell an item, a "try it as a demo user" button, and house auctions that are always open. The auction room is next: bidding from the page, a viewer count, and a "crash this auction" button.
+> **Status: work in progress.** The auction engine and the main pages are done and tested: a live auction list, a page to sell an item, an auction room where you bid, watch the price move and crash the auction's process, a "try it as a demo user" button, and house auctions with house bidders that keep the demo lively. Every change to an auction is also recorded as an event. A reporting layer on top of those events (SQL views and Metabase dashboards) is next.
 
 **Stack:** Elixir 1.20 · OTP 29 · Phoenix 1.8 · LiveView 1.2 · Postgres 18
 
@@ -12,11 +12,13 @@ Every open auction runs as its own supervised process. Bids are applied one at a
 
 - **One GenServer per auction**, started under a `DynamicSupervisor` and found by ID through a `Registry`.
 - **Concurrent bids, applied in order.** The server for an auction handles one bid at a time, so 200 simultaneous bids can't both win at the same price.
-- **Crash recovery.** Kill an auction's process and the supervisor restarts it. It reloads its state from Postgres and keeps the same top bid and end time.
+- **Crash recovery you can try.** Every auction room has a "Crash this auction" button. It kills the auction's process, the supervisor restarts it, and the restarted server reloads its state from Postgres. Everyone in the room sees a banner saying the server restarted, with the same top bid and end time.
 - **Restart after a deploy.** At boot, every open auction gets its server back. An auction that ended while the app was down closes right away.
 - **Anti-sniping.** A bid in the last 10 seconds pushes the end back, so nobody wins by bidding in the final second.
-- **Real-time updates over PubSub.** Servers broadcast only when something changes: a bid, an extension, a close. Each event goes to the auction's own topic and to an all-auctions topic, so the home page updates every row live without polling.
-- **A demo that looks after itself.** "Try it as a demo user" logs you in with a fresh account, no email needed. A supervised keeper process keeps four house auctions open, relists one whenever it closes, and deletes demo users and old demo auctions after a day.
+- **Real-time updates over PubSub.** Servers broadcast only when something changes: a bid, an extension, a close, a restart. Each event goes to the auction's own topic and to an all-auctions topic, so the home page updates every row live without polling.
+- **The auction room.** The price, the high bidder, a countdown that runs in the browser, the bid history, and a live count of who's watching (Phoenix Presence). Bids are entered in dollars, prefilled with the minimum, or placed with a one-click "Bid $X" button. When the auction closes, the room shows who won, and the bidders in the room are told whether they won or lost.
+- **An event log for reporting.** Every bid, anti-snipe extension, close and server start is written to an `auction_events` table, in the same transaction as the change it records.
+- **A demo that looks after itself.** "Try it as a demo user" logs you in with a fresh account, no email needed. A supervised keeper process keeps four house auctions open, relists one whenever it closes, and deletes demo users and old demo auctions after a day. Three house bidders (shown as bots) counter-bid demo users a few seconds after they bid, so the price climbs while you watch.
 
 ## How it works
 
@@ -26,17 +28,19 @@ Every open auction runs as its own supervised process. Bids are applied one at a
 graph TD
     App[LetItBid.Supervisor] --> Repo[Repo]
     App --> PubSub[Phoenix.PubSub]
+    App --> Presence[Presence<br/>room viewer counts]
     App --> Registry[Auctions.Registry]
     App --> Sup[Auctions.ServerSupervisor<br/>DynamicSupervisor]
     App --> Rehydrator[Auctions.Rehydrator<br/>runs once at boot]
     App --> Keeper[Demo.Keeper<br/>house listings, cleanup]
+    App --> Bidders[Demo.Bidders<br/>house counter-bids]
     App --> Endpoint[Endpoint]
     Sup --> S1[Server: auction 1]
     Sup --> S2[Server: auction 2]
     Sup --> S3[Server: auction N]
 ```
 
-The order matters. Auction servers need `Repo` and `PubSub`. The Rehydrator needs the `Registry` and `ServerSupervisor`, and runs before the `Endpoint`, so open auctions already have servers when the first request arrives. The demo keeper creates house auctions, so it needs the same processes. It counts open auctions in Postgres rather than waiting for the Rehydrator, and starts before the `Endpoint` so the house listings exist before the first visitor.
+The order matters. Presence needs `PubSub`, and runs before the `Endpoint` because rooms track their viewers as they mount. Auction servers need `Repo` and `PubSub`. The Rehydrator needs the `Registry` and `ServerSupervisor`, and runs before the `Endpoint`, so open auctions already have servers when the first request arrives. The demo keeper creates house auctions, so it needs the same processes. It counts open auctions in Postgres rather than waiting for the Rehydrator, and starts before the `Endpoint` so the house listings exist before the first visitor. The house bidders place ordinary bids through the auction servers, so they come after them.
 
 ### Placing a bid
 
@@ -51,7 +55,7 @@ sequenceDiagram
     Web->>Ctx: place_bid(scope, auction_id, amount)
     Ctx->>Srv: GenServer.call (starts the server if needed)
     Srv->>Srv: Rules.validate_bid (pure)
-    Srv->>DB: insert bid
+    Srv->>DB: insert bid and its event (one transaction)
     Srv->>PS: {:bid_placed, bid}
     Srv->>Srv: Rules.maybe_extend (anti-snipe)
     Srv-->>Ctx: {:ok, bid}
@@ -64,7 +68,9 @@ The code is split into three layers:
 |---|---|
 | `LetItBid.Auctions.Rules` | The bidding and anti-snipe rules as pure functions. No processes, no database. |
 | `LetItBid.Auctions.Server` | Puts bids in order, runs the close timer, broadcasts changes. It asks `Rules` and saves through the context. |
-| `LetItBid.Auctions` | The public API (`create_auction/2`, `place_bid/3`, reads) and the only place that talks to the database. |
+| `LetItBid.Auctions` | The public API (`create_auction/2`, `place_bid/3`, `fetch_room/1`, reads) and the only place that talks to the database. |
+
+The LiveViews stay thin: the room asks the context for everything it shows (`fetch_room/1`, `bidder_outcome/2`) and only decides how to render it.
 
 ## Design decisions
 
@@ -76,13 +82,19 @@ The code is split into three layers:
 
 **Anti-sniping resets to "now + 10 seconds".** It doesn't add 10 seconds on top, so overtime stays short and predictable. The end time is never moved earlier. A changed end time is saved, broadcast, and the close timer is rescheduled. Each timer message carries a reference, so a message from a replaced timer is ignored.
 
+**Events are written with the change, not after it.** A bid and its `bid_placed` event go into Postgres in one transaction, and the same goes for extensions and closes. A rejected bid leaves no event, and an event never exists without its change. Server starts are recorded too, so a report can count crashes and restarts, which the auctions table alone can't show.
+
 **Servers are `:transient`.** A crashed server is restarted. One whose auction closed stops normally and stays stopped.
 
 **The restart limit is raised to 50 in 5 seconds.** A supervisor's restart limit is shared by all its children. The default (3 in 5 seconds) would let four unrelated crashes, say during a short database outage, take down every auction at once. 50 still stops a server stuck in a crash loop within seconds. A test kills 20 servers in a row and checks that the supervisor survives.
 
 **A bid that races a stopping server never crashes the caller.** If the server stops or vanishes while a bid is on its way, `place_bid` checks the auction in Postgres. A closed auction returns `{:error, :closed}`. An open one means the server crashed, so the bid goes to the restarted server.
 
-**Money is integer cents.** Never floats. The "sell an item" form takes dollars and converts them to cents with `Decimal`.
+**The room loads once, after the socket connects.** A LiveView renders twice: a plain HTTP render, then again over the websocket. The room skips the first one (it shows only the layout) and fetches, subscribes and counts the viewer once, in the long-lived connected process.
+
+**Money is integer cents.** Never floats. The forms take dollars and convert them to cents with `Decimal`.
+
+**House bidders are ordinary bidders.** Their bids go through the auction server, the rules and the events table like anyone else's. Whether to counter-bid is a pure function (`Demo.counter_bid/3`), checked when the timer fires against the room as it is then. They only outbid demo users, stop once the price passes three times the starting price, and stay out of an auction's last 5 seconds, so a demo user can still win.
 
 **Demo data cleans itself up without touching real users.** Once a day has passed, the keeper deletes demo users and old house auctions. A real user's account and auctions are never deleted. When a deleted demo user had bid on someone else's auction, their bids move to a placeholder "former demo user" account, so that auction keeps its bid history and its winner.
 
@@ -90,19 +102,22 @@ The code is split into three layers:
 
 ## Testing
 
-The project is built test-first. Highlights from the auction suite:
+The project is built test-first. Highlights from the suite:
 
 - **Concurrency:** 200 bids from 10 bidders at once. Saved amounts must strictly increase in the order they were accepted, and the database must match the server's state.
 - **Crash recovery:** kill a server with `Process.exit(pid, :kill)`. The restarted server keeps the top bid, rejects a lower bid, and still closes on time with the right winner.
 - **Race conditions:** a stale timer message is ignored, a bid arriving as the server closes gets `{:error, :closed}`, and a bid sent right after a crash reaches the restarted server.
 - **Rehydration:** open auctions get servers at boot, and overdue ones close immediately.
+- **The auction room:** a bid shows up for everyone in the room, an extension moves the countdown, the viewer count follows people joining and leaving, the crash button brings up the restart banner with the same price, and at the close the winner, the other bidders and a watcher who never bid each see the right thing.
 - **Live pages:** the home page updates a row when a bid or extension arrives, and adds or drops auctions as they open and close.
+- **Events:** each change writes its event, and a rejected bid writes none.
+- **House bidders:** they outbid a demo user with the minimum, leave real users alone, stop at the price cap, and stay out of the last 5 seconds.
 - **Demo cleanup:** real users are never touched, a demo user's winning bid survives their deletion, and an overdue auction that's still open is never deleted.
 - **No `Process.sleep`:** tests wait on monitors, `assert_receive` and `:sys.get_state/1`.
 
-**Every test has been shown to fail.** I checked the suite with hand-written mutation testing: about 190 deliberate bugs so far (flipped comparisons, dropped broadcasts, a missing rescheduled timer, a lowered restart limit, a cleanup that deletes everyone), each run against its tests. Every one was caught, and every test written for the project (the generated auth tests aside) failed under at least one bug. Along the way, about ten tests turned out to pass even with a real bug in place, and were strengthened until they didn't.
+**Every test has been shown to fail.** I checked the suite with hand-written mutation testing: about 250 deliberate bugs so far (flipped comparisons, dropped broadcasts, a missing rescheduled timer, a lowered restart limit, a cleanup that deletes everyone, bots that ignore the price cap), each run against its tests. Every one was caught, and every test written for the project (the generated auth tests aside) failed under at least one bug. Along the way, about ten tests turned out to pass even with a real bug in place, and were strengthened until they didn't.
 
-`mix precommit` runs the whole quality gate: compile with warnings as errors, `hex.audit`, format, `credo --strict`, Dialyzer, and tests with a 95% coverage minimum (currently 99.1%).
+`mix precommit` runs the whole quality gate: compile with warnings as errors, `hex.audit`, format, `credo --strict`, Dialyzer, and tests with a 95% coverage minimum (currently 98.8%).
 
 ## Running it locally
 
@@ -122,9 +137,9 @@ mix setup
 iex -S mix phx.server
 ```
 
-The app runs at [localhost:4000](http://localhost:4000), with four house auctions already open. Click "Try it as a demo user" to look around without an account, or "Sell an item" to list your own. To connect to a different Postgres, set `DB_HOST`, `DB_PORT`, `DB_USER` and `DB_PASSWORD`.
+The app runs at [localhost:4000](http://localhost:4000), with four house auctions already open. Click "Try it as a demo user", open an auction, and bid: a house bidder will usually answer within a few seconds. Open the same auction in a second tab to watch the viewer count and the bids update in both, or press "Crash this auction" to see it recover. "Sell an item" lists your own. To connect to a different Postgres, set `DB_HOST`, `DB_PORT`, `DB_USER` and `DB_PASSWORD`.
 
-Until the auction room exists, bidding happens from `iex`. Open the home page in a browser alongside it, and the price updates live:
+Everything the pages do is also available from `iex`, through the `Auctions` context:
 
 ```elixir
 alias LetItBid.{Accounts, Auctions}
@@ -135,7 +150,8 @@ alias LetItBid.Accounts.Scope
 
 {:ok, auction} =
   Auctions.create_auction(Scope.for_user(seller), %{
-    title: "Vintage watch",
+    title: "Vintage robot",
+    condition: :loose,
     starting_price_cents: 1_000,
     min_increment_cents: 100,
     ends_at: DateTime.add(DateTime.utc_now(), 1, :hour)
@@ -145,9 +161,14 @@ Auctions.place_bid(Scope.for_user(bidder), auction.id, 1_500)
 #=> {:ok, %LetItBid.Auctions.Bid{amount_cents: 1500, ...}}
 
 # Crash it and watch it come back with the same state
-Process.exit(LetItBid.Auctions.Server.whereis(auction.id), :kill)
+Auctions.crash_server(Scope.for_user(bidder), auction.id)
 Auctions.place_bid(Scope.for_user(bidder), auction.id, 1_550)
 #=> {:error, :too_low}
+
+auction.id
+|> Auctions.list_events()
+|> Enum.map(& &1.type)
+#=> [:server_started, :bid_placed, :server_started]
 ```
 
 ## Checks
