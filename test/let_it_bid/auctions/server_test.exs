@@ -52,6 +52,54 @@ defmodule LetItBid.Auctions.ServerTest do
     end
   end
 
+  describe "place_bid_from_form/3" do
+    test "places a bid entered in dollars", %{seller: seller, bidder: bidder} do
+      auction = live_auction_fixture(seller, starting_price_cents: 1_000)
+
+      assert {:ok, %Bid{amount_cents: 1_550}} =
+               Auctions.place_bid_from_form(bidder, auction.id, %{"amount" => "15.50"})
+    end
+
+    test "returns the form's errors for an invalid amount", %{seller: seller, bidder: bidder} do
+      auction = live_auction_fixture(seller)
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               Auctions.place_bid_from_form(bidder, auction.id, %{"amount" => "0"})
+
+      assert %{amount: ["must be greater than 0"]} = errors_on(changeset)
+    end
+
+    test "passes on the auction's rejection", %{seller: seller, bidder: bidder} do
+      auction = live_auction_fixture(seller, starting_price_cents: 1_000)
+
+      assert Auctions.place_bid_from_form(bidder, auction.id, %{"amount" => "9.99"}) ==
+               {:error, :too_low}
+    end
+  end
+
+  describe "crash_server/2" do
+    test "kills a running server, which comes back with the same top bid",
+         %{seller: seller, bidder: bidder} do
+      auction_id = live_auction_fixture(seller).id
+      {:ok, _bid} = Auctions.place_bid(bidder, auction_id, 1_500)
+      :ok = Auctions.subscribe(auction_id)
+      pid = Server.whereis(auction_id)
+      ref = Process.monitor(pid)
+
+      assert Auctions.crash_server(bidder, auction_id) == {:ok, :crashed}
+
+      assert_receive {:DOWN, ^ref, :process, ^pid, :killed}
+      assert_receive {:server_started, ^auction_id}
+      assert Auctions.place_bid(bidder, auction_id, 1_550) == {:error, :too_low}
+    end
+
+    test "returns :not_running when the auction has no server", %{bidder: bidder} do
+      auction = auction_fixture()
+
+      assert Auctions.crash_server(bidder, auction.id) == {:error, :not_running}
+    end
+  end
+
   describe "subscribe_all/0" do
     test "receives every auction's events, from creation to close",
          %{seller: seller, bidder: bidder} do

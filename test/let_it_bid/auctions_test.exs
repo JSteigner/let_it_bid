@@ -79,19 +79,97 @@ defmodule LetItBid.AuctionsTest do
     end
   end
 
-  describe "get_listing!/1" do
+  describe "fetch_room/1" do
+    test "returns the auction, its bids highest first, the top bid and the minimum" do
+      auction = auction_fixture(starting_price_cents: 1_000, min_increment_cents: 100)
+      low = bid_fixture(auction, amount_cents: 1_200)
+      high = bid_fixture(auction, amount_cents: 1_500)
+
+      assert {:ok, room} = Auctions.fetch_room(auction.id)
+
+      assert room.auction.id == auction.id
+      assert room.auction.top_bid_cents == 1_500
+      assert Enum.map(room.bids, & &1.id) == [high.id, low.id]
+      assert room.top_bid.id == high.id
+      assert room.top_bid.bidder.email
+      assert room.minimum_cents == 1_600
+    end
+
+    test "has no top bid and the starting price as minimum when nobody has bid" do
+      auction = auction_fixture(starting_price_cents: 1_000)
+
+      assert {:ok, %{bids: [], top_bid: nil, minimum_cents: 1_000}} =
+               Auctions.fetch_room(auction.id)
+    end
+
+    test "returns :not_found for an unknown auction" do
+      assert Auctions.fetch_room(-1) == {:error, :not_found}
+    end
+  end
+
+  describe "new_bid_form/1" do
+    test "prefills the amount with the minimum, in dollars" do
+      changeset = Auctions.new_bid_form(1_600)
+
+      assert Ecto.Changeset.get_field(changeset, :amount) == Decimal.new("16.00")
+    end
+  end
+
+  describe "minimum_next_bid/1" do
+    test "is the starting price when nobody has bid" do
+      auction = auction_fixture(starting_price_cents: 1_000)
+      {:ok, auction} = Auctions.fetch_auction(auction.id)
+
+      assert Auctions.minimum_next_bid(auction) == 1_000
+    end
+
+    test "is the top bid plus the increment once someone has bid" do
+      auction = auction_fixture(starting_price_cents: 1_000, min_increment_cents: 100)
+      bid_fixture(auction, amount_cents: 1_500)
+      {:ok, auction} = Auctions.fetch_auction(auction.id)
+
+      assert Auctions.minimum_next_bid(auction) == 1_600
+    end
+  end
+
+  describe "viewers_topic/1" do
+    test "is per auction, and separate from the auction's event topic" do
+      refute Auctions.viewers_topic(1) == Auctions.viewers_topic(2)
+      refute Auctions.viewers_topic(1) == Auctions.topic(1)
+    end
+  end
+
+  describe "change_bid_form/1" do
+    test "returns a changeset that validates the amount" do
+      errors =
+        %{"amount" => "0"}
+        |> Auctions.change_bid_form()
+        |> errors_on()
+
+      assert %{amount: ["must be greater than 0"]} = errors
+    end
+  end
+
+  describe "fetch_auction/1" do
     test "returns the auction with its seller and top bid" do
       auction = auction_fixture()
       bid_fixture(auction, amount_cents: 1_200)
 
-      listing = Auctions.get_listing!(auction.id)
+      assert {:ok, fetched} = Auctions.fetch_auction(auction.id)
 
-      assert listing.top_bid_cents == 1_200
-      assert listing.seller.email
+      assert fetched.id == auction.id
+      assert fetched.top_bid_cents == 1_200
+      assert fetched.seller.email
     end
 
-    test "raises for an unknown auction" do
-      assert_raise Ecto.NoResultsError, fn -> Auctions.get_listing!(-1) end
+    test "returns closed auctions too" do
+      closed = auction_fixture(status: :closed)
+
+      assert {:ok, %Auction{status: :closed}} = Auctions.fetch_auction(closed.id)
+    end
+
+    test "returns :not_found for an unknown auction" do
+      assert Auctions.fetch_auction(-1) == {:error, :not_found}
     end
   end
 

@@ -1,0 +1,182 @@
+defmodule LetItBidWeb.AuctionLive.ShowLiveTest do
+  # Not async: these tests start auction servers, which need the shared sandbox.
+  use LetItBidWeb.ConnCase, async: false
+
+  alias Phoenix.Socket.Broadcast
+
+  alias LetItBid.Auctions
+
+  setup do
+    on_exit(&stop_auction_servers/0)
+
+    bidder = user_fixture()
+
+    %{
+      seller: user_scope_fixture(),
+      bidder: bidder,
+      bidder_scope: user_scope_fixture(bidder),
+      watcher: user_fixture()
+    }
+  end
+
+  test "a bid shows up for everyone in the room",
+       %{conn: conn, seller: seller, bidder: bidder, watcher: watcher} do
+    auction_id = live_auction_fixture(seller, starting_price_cents: 1_000).id
+    {:ok, bidder_lv, _html} = room(conn, bidder, auction_id)
+    {:ok, watcher_lv, _html} = room(conn, watcher, auction_id)
+
+    bidder_lv
+    |> form("#bid-form", bid_form: %{amount: "25.00"})
+    |> render_submit()
+
+    assert has_element?(bidder_lv, "#auction-price", "$25.00")
+    assert has_element?(watcher_lv, "#auction-price", "$25.00")
+    assert has_element?(watcher_lv, "#bids li[id^=bids-]", "$25.00")
+    assert has_element?(watcher_lv, "#bid-minimum-button", "Bid $26.00")
+  end
+
+  test "the one-click button bids the minimum", %{conn: conn, seller: seller, bidder: bidder} do
+    auction_id = live_auction_fixture(seller, starting_price_cents: 1_000).id
+    {:ok, lv, _html} = room(conn, bidder, auction_id)
+
+    lv
+    |> element("#bid-minimum-button")
+    |> render_click()
+
+    assert has_element?(lv, "#auction-price", "$10.00")
+    assert has_element?(lv, "#auction-price + p", "current bid")
+  end
+
+  test "a bid below the minimum says what the minimum is",
+       %{conn: conn, seller: seller, bidder: bidder} do
+    auction_id = live_auction_fixture(seller, starting_price_cents: 1_000).id
+    {:ok, lv, _html} = room(conn, bidder, auction_id)
+
+    lv
+    |> form("#bid-form", bid_form: %{amount: "9.99"})
+    |> render_submit()
+
+    assert has_element?(lv, "#flash-error", "The minimum is now $10.00.")
+  end
+
+  # Only the extension event, without a bid: a bid's refresh re-reads ends_at
+  # from Postgres and would hide a broken extension handler.
+  test "an anti-snipe extension moves the countdown",
+       %{conn: conn, seller: seller, bidder: bidder} do
+    auction_id = live_auction_fixture(seller).id
+    {:ok, lv, _html} = room(conn, bidder, auction_id)
+    ends_at = in_ms(:timer.hours(2))
+
+    :ok = Auctions.broadcast(auction_id, {:auction_extended, auction_id, ends_at})
+
+    assert has_element?(
+             lv,
+             ~s|#auction-countdown[data-ends-at="#{DateTime.to_iso8601(ends_at)}"]|
+           )
+  end
+
+  test "the room shows the winner when the auction closes",
+       %{conn: conn, seller: seller, bidder_scope: bidder_scope, watcher: watcher} do
+    auction_id = live_auction_fixture(seller, ends_at: in_ms(800)).id
+    :ok = Auctions.subscribe(auction_id)
+    {:ok, lv, _html} = room(conn, watcher, auction_id)
+    {:ok, _bid} = Auctions.place_bid(bidder_scope, auction_id, 1_200)
+
+    assert_receive {:auction_closed, _auction}, 3_000
+
+    assert has_element?(lv, "#auction-result", "Sold for $12.00")
+    assert has_element?(lv, "#auction-ended")
+    refute has_element?(lv, "#bid-form")
+  end
+
+  test "the restart banner can be dismissed", %{conn: conn, seller: seller, bidder: bidder} do
+    auction_id = started_auction_id(seller)
+    :ok = Auctions.subscribe(auction_id)
+    {:ok, lv, _html} = room(conn, bidder, auction_id)
+
+    lv
+    |> element("#crash-button")
+    |> render_click()
+
+    assert_receive {:server_started, ^auction_id}
+    assert has_element?(lv, "#restart-banner")
+
+    lv
+    |> element("#restart-dismiss")
+    |> render_click()
+
+    refute has_element?(lv, "#restart-banner")
+  end
+
+  test "the restart banner hides itself after a while",
+       %{conn: conn, seller: seller, bidder: bidder} do
+    auction_id = started_auction_id(seller)
+    :ok = Auctions.subscribe(auction_id)
+    {:ok, lv, _html} = room(conn, bidder, auction_id)
+    :erlang.trace(lv.pid, true, [:receive])
+
+    lv
+    |> element("#crash-button")
+    |> render_click()
+
+    assert_receive {:server_started, ^auction_id}
+    assert has_element?(lv, "#restart-banner")
+
+    # restart_banner_ms is 500 in config/test.exs.
+    assert_receive {:trace, _pid, :receive, {:hide_restart_banner, _ref}}, 2_000
+    refute has_element?(lv, "#restart-banner")
+  end
+
+  test "crashing the auction shows the restart banner, with the same price",
+       %{conn: conn, seller: seller, bidder: bidder, bidder_scope: bidder_scope} do
+    auction_id = live_auction_fixture(seller).id
+    {:ok, _bid} = Auctions.place_bid(bidder_scope, auction_id, 1_500)
+    :ok = Auctions.subscribe(auction_id)
+    {:ok, lv, _html} = room(conn, bidder, auction_id)
+
+    lv
+    |> element("#crash-button")
+    |> render_click()
+
+    assert_receive {:server_started, ^auction_id}
+    assert has_element?(lv, "#restart-banner")
+    assert has_element?(lv, "#auction-price", "$15.00")
+  end
+
+  test "the viewer count follows people joining and leaving",
+       %{conn: conn, seller: seller, bidder: bidder, watcher: watcher} do
+    auction_id = live_auction_fixture(seller).id
+
+    :ok =
+      auction_id
+      |> Auctions.viewers_topic()
+      |> LetItBidWeb.Endpoint.subscribe()
+
+    {:ok, lv, _html} = room(conn, bidder, auction_id)
+    assert_receive %Broadcast{event: "presence_diff"}
+    assert has_element?(lv, "#auction-viewers", "1 watching")
+
+    {:ok, other, _html} = room(conn, watcher, auction_id)
+    assert_receive %Broadcast{event: "presence_diff"}
+    assert has_element?(lv, "#auction-viewers", "2 watching")
+
+    GenServer.stop(other.pid)
+    assert_receive %Broadcast{event: "presence_diff"}
+    assert has_element?(lv, "#auction-viewers", "1 watching")
+  end
+
+  # A live auction whose server has finished starting, so its startup
+  # {:server_started, id} broadcast can't be mistaken for a restart.
+  defp started_auction_id(seller) do
+    auction_id = live_auction_fixture(seller).id
+    {:ok, pid} = Auctions.ensure_server_started(auction_id)
+    _state = :sys.get_state(pid)
+    auction_id
+  end
+
+  defp room(conn, user, auction_id) do
+    conn
+    |> log_in_user(user)
+    |> live(~p"/auctions/#{auction_id}")
+  end
+end

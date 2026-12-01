@@ -12,6 +12,9 @@ defmodule LetItBid.Application do
       LetItBid.Repo,
       {DNSCluster, query: Application.get_env(:let_it_bid, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: LetItBid.PubSub},
+      # Viewer counts in auction rooms; needs PubSub, and must run before the
+      # Endpoint because rooms track viewers as they mount.
+      LetItBidWeb.Presence,
       # Auction servers need Repo and PubSub; the Endpoint needs them running
       # before it takes requests.
       {Registry, keys: :unique, name: LetItBid.Auctions.Registry},

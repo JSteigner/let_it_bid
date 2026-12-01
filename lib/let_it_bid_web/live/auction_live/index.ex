@@ -27,6 +27,8 @@ defmodule LetItBidWeb.AuctionLive.Index do
   # A restarted server changes nothing on the list.
   def handle_info({:server_started, _auction_id}, socket), do: {:noreply, socket}
 
-  defp refresh_row(socket, auction_id),
-    do: stream_insert(socket, :auctions, Auctions.get_listing!(auction_id))
+  defp refresh_row(socket, auction_id) do
+    {:ok, auction} = Auctions.fetch_auction(auction_id)
+    stream_insert(socket, :auctions, auction)
+  end
 end

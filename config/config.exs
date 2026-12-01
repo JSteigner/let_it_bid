@@ -36,6 +36,9 @@ config :let_it_bid, LetItBid.Demo,
   cleanup_interval_ms: :timer.hours(1),
   max_age_ms: :timer.hours(24)
 
+# How long the auction room shows the "server restarted" banner.
+config :let_it_bid, LetItBidWeb.AuctionLive.Show, restart_banner_ms: 8_000
+
 # Configure the endpoint
 config :let_it_bid, LetItBidWeb.Endpoint,
   url: [host: "localhost"],

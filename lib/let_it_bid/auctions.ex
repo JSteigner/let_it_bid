@@ -20,6 +20,7 @@ defmodule LetItBid.Auctions do
     Auction,
     AuctionForm,
     Bid,
+    BidForm,
     Event,
     Rules,
     Server,
@@ -40,6 +41,13 @@ defmodule LetItBid.Auctions do
           ends_at: DateTime.t(),
           top_bid_id: integer() | nil,
           top_bid_cents: pos_integer() | nil
+        }
+
+  @type room :: %{
+          auction: Auction.t(),
+          bids: [Bid.t()],
+          top_bid: Bid.t() | nil,
+          minimum_cents: pos_integer()
         }
 
   @doc """
@@ -116,6 +124,32 @@ defmodule LetItBid.Auctions do
   end
 
   @doc """
+  Places a bid from the bid form (an amount in dollars). Returns the form
+  changeset when the amount is invalid, or why the auction rejected the bid.
+  """
+  @spec place_bid_from_form(Scope.t(), integer(), map()) ::
+          {:ok, Bid.t()} | {:error, Changeset.t()} | {:error, Rules.rejection() | :not_found}
+  def place_bid_from_form(%Scope{} = scope, auction_id, params) do
+    with {:ok, form} <-
+           params
+           |> change_bid_form()
+           |> Changeset.apply_action(:insert) do
+      place_bid(scope, auction_id, BidForm.amount_cents(form))
+    end
+  end
+
+  @doc """
+  Kills an auction's running server, to show that it comes back: the
+  supervisor restarts it, and it reloads its state from Postgres.
+  """
+  @spec crash_server(Scope.t(), integer()) :: {:ok, :crashed} | {:error, :not_running}
+  def crash_server(%Scope{user: %User{}}, auction_id) do
+    auction_id
+    |> Server.whereis()
+    |> kill_server()
+  end
+
+  @doc """
   Returns the running server for an open auction, starting it if needed.
   Doesn't start servers for closed or unknown auctions.
   """
@@ -134,15 +168,16 @@ defmodule LetItBid.Auctions do
   def get_auction!(id), do: Repo.get!(Auction, id)
 
   @doc """
-  Gets one auction as the auction list shows it: seller loaded and
-  `top_bid_cents` filled in. Raises `Ecto.NoResultsError` if it doesn't exist.
+  Gets one auction, open or closed, with its seller loaded and
+  `top_bid_cents` filled in (`nil` when nobody has bid).
   """
-  @spec get_listing!(integer()) :: Auction.t()
-  def get_listing!(id) do
+  @spec fetch_auction(integer()) :: {:ok, Auction.t()} | {:error, :not_found}
+  def fetch_auction(id) do
     Auction
     |> where(id: ^id)
     |> with_top_bid_and_seller()
-    |> Repo.one!()
+    |> Repo.one()
+    |> found_or_not_found()
   end
 
   @doc """
@@ -169,6 +204,53 @@ defmodule LetItBid.Auctions do
     |> preload(:bidder)
     |> Repo.all()
   end
+
+  @doc """
+  Everything an auction room shows: the auction (with its seller and
+  `top_bid_cents`), its bids highest first with their bidders, the top bid,
+  and the minimum next bid.
+  """
+  @spec fetch_room(integer()) :: {:ok, room()} | {:error, :not_found}
+  def fetch_room(auction_id) do
+    with {:ok, auction} <- fetch_auction(auction_id) do
+      bids = bid_history(auction_id)
+
+      room = %{
+        auction: auction,
+        bids: bids,
+        top_bid: List.first(bids),
+        minimum_cents: minimum_next_bid(auction)
+      }
+
+      {:ok, room}
+    end
+  end
+
+  @doc """
+  A bid form prefilled with `minimum_cents`, shown in dollars.
+  """
+  @spec new_bid_form(pos_integer()) :: Changeset.t()
+  def new_bid_form(minimum_cents),
+    do: change_bid_form(%{"amount" => BidForm.dollars(minimum_cents)})
+
+  @doc """
+  The lowest amount the next bid on `auction` can be, from an auction with
+  `top_bid_cents` filled in (see `fetch_auction/1`).
+  """
+  @spec minimum_next_bid(Auction.t()) :: pos_integer()
+  defdelegate minimum_next_bid(auction), to: Rules
+
+  @doc """
+  The Presence topic for the people watching an auction's room.
+  """
+  @spec viewers_topic(integer()) :: String.t()
+  def viewers_topic(auction_id), do: "auction_viewers:#{auction_id}"
+
+  @doc """
+  A changeset for the bid form, for live validation.
+  """
+  @spec change_bid_form(map()) :: Changeset.t()
+  def change_bid_form(attrs \\ %{}), do: BidForm.changeset(%BidForm{}, attrs)
 
   @doc """
   The PubSub topic for an auction's events: `{:bid_placed, bid}`,
@@ -294,6 +376,16 @@ defmodule LetItBid.Auctions do
     |> order_by(asc: :inserted_at, asc: :id)
     |> Repo.all()
   end
+
+  defp kill_server(nil), do: {:error, :not_running}
+
+  defp kill_server(pid) do
+    Process.exit(pid, :kill)
+    {:ok, :crashed}
+  end
+
+  defp found_or_not_found(nil), do: {:error, :not_found}
+  defp found_or_not_found(record), do: {:ok, record}
 
   defp save_bid(auction_id, bidder_id, amount_cents) do
     %Bid{auction_id: auction_id, bidder_id: bidder_id}

@@ -55,6 +55,7 @@ defmodule LetItBidWeb.Router do
     live_session :current_user,
       on_mount: [{LetItBidWeb.UserAuth, :mount_current_scope}] do
       live "/", AuctionLive.Index, :index
+      live "/auctions/:id", AuctionLive.Show, :show
       live "/users/register", UserLive.Registration, :new
       live "/users/log-in", UserLive.Login, :new
       live "/users/log-in/:token", UserLive.Confirmation, :new
