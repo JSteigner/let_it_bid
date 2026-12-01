@@ -15,7 +15,17 @@ defmodule LetItBid.Auctions do
   alias Phoenix.PubSub
 
   alias LetItBid.Accounts.{Scope, User}
-  alias LetItBid.Auctions.{Auction, AuctionForm, Bid, Rules, Server, ServerSupervisor}
+
+  alias LetItBid.Auctions.{
+    Auction,
+    AuctionForm,
+    Bid,
+    Event,
+    Rules,
+    Server,
+    ServerSupervisor
+  }
+
   alias LetItBid.Repo
 
   @pubsub LetItBid.PubSub
@@ -162,7 +172,8 @@ defmodule LetItBid.Auctions do
 
   @doc """
   The PubSub topic for an auction's events: `{:bid_placed, bid}`,
-  `{:auction_extended, auction_id, ends_at}` and `{:auction_closed, auction}`.
+  `{:auction_extended, auction_id, ends_at}`, `{:auction_closed, auction}`
+  and `{:server_started, auction_id}` (at creation, at boot, or after a crash).
   """
   @spec topic(integer()) :: String.t()
   def topic(auction_id), do: "auction:#{auction_id}"
@@ -224,9 +235,13 @@ defmodule LetItBid.Auctions do
   """
   @spec insert_bid(integer(), integer(), integer()) :: {:ok, Bid.t()} | {:error, Changeset.t()}
   def insert_bid(auction_id, bidder_id, amount_cents) do
-    %Bid{auction_id: auction_id, bidder_id: bidder_id}
-    |> Bid.changeset(%{amount_cents: amount_cents})
-    |> Repo.insert()
+    Repo.transact(fn ->
+      with {:ok, bid} <- save_bid(auction_id, bidder_id, amount_cents) do
+        data = %{bid_id: bid.id, bidder_id: bidder_id, amount_cents: amount_cents}
+        :ok = record_event!(auction_id, :bid_placed, data)
+        {:ok, bid}
+      end
+    end)
   end
 
   @doc """
@@ -234,10 +249,16 @@ defmodule LetItBid.Auctions do
   """
   @spec extend(integer(), DateTime.t()) :: :ok
   def extend(auction_id, ends_at) do
-    {1, _} =
-      Auction
-      |> where(id: ^auction_id)
-      |> Repo.update_all(set: [ends_at: ends_at, updated_at: DateTime.utc_now()])
+    {:ok, :extended} =
+      Repo.transact(fn ->
+        {1, _} =
+          Auction
+          |> where(id: ^auction_id)
+          |> Repo.update_all(set: [ends_at: ends_at, updated_at: DateTime.utc_now()])
+
+        :ok = record_event!(auction_id, :extended, %{ends_at: ends_at})
+        {:ok, :extended}
+      end)
 
     :ok
   end
@@ -248,10 +269,53 @@ defmodule LetItBid.Auctions do
   """
   @spec close(integer(), integer() | nil) :: {:ok, Auction.t()} | {:error, Changeset.t()}
   def close(auction_id, winning_bid_id) do
+    Repo.transact(fn ->
+      with {:ok, auction} <- mark_closed(auction_id, winning_bid_id) do
+        :ok = record_event!(auction_id, :closed, %{winning_bid_id: winning_bid_id})
+        {:ok, auction}
+      end
+    end)
+  end
+
+  @doc """
+  Records that an auction's server started (at creation, at boot, or after a
+  crash). Used by the auction server once it has loaded an open auction.
+  """
+  @spec record_server_start(integer()) :: :ok
+  def record_server_start(auction_id), do: record_event!(auction_id, :server_started, %{})
+
+  @doc """
+  Lists an auction's events, oldest first.
+  """
+  @spec list_events(integer()) :: [Event.t()]
+  def list_events(auction_id) do
+    Event
+    |> where(auction_id: ^auction_id)
+    |> order_by(asc: :inserted_at, asc: :id)
+    |> Repo.all()
+  end
+
+  defp save_bid(auction_id, bidder_id, amount_cents) do
+    %Bid{auction_id: auction_id, bidder_id: bidder_id}
+    |> Bid.changeset(%{amount_cents: amount_cents})
+    |> Repo.insert()
+  end
+
+  defp mark_closed(auction_id, winning_bid_id) do
     Auction
     |> Repo.get!(auction_id)
     |> Changeset.change(status: :closed, winning_bid_id: winning_bid_id)
     |> Repo.update()
+  end
+
+  # Events are written by the code, never from user input, so a failure here
+  # is a bug and raises (rolling back the change it records).
+  defp record_event!(auction_id, type, data) do
+    %Event{auction_id: auction_id}
+    |> Event.changeset(%{type: type, data: data})
+    |> Repo.insert!()
+
+    :ok
   end
 
   # Skips the Registry, which can still point at the dead server, and asks

@@ -58,6 +58,10 @@ defmodule LetItBid.AuctionsFixtures do
     auction
   end
 
+  @doc "A time `ms` milliseconds from now, for auctions that end during a test."
+  @spec in_ms(integer()) :: DateTime.t()
+  def in_ms(ms), do: DateTime.add(DateTime.utc_now(), ms, :millisecond)
+
   @doc "Whether a server is running for the auction."
   @spec server_running?(integer()) :: boolean()
   def server_running?(auction_id) do

@@ -2,7 +2,7 @@ defmodule LetItBid.AuctionsTest do
   use LetItBid.DataCase, async: true
 
   alias LetItBid.Auctions
-  alias LetItBid.Auctions.Auction
+  alias LetItBid.Auctions.{Auction, Event}
 
   describe "duration_options/0" do
     test "offers 5 minutes, 15 minutes, 1 hour and 1 day" do
@@ -170,6 +170,24 @@ defmodule LetItBid.AuctionsTest do
       assert {:error, changeset} = Auctions.insert_bid(auction.id, user_fixture().id, 0)
       assert "must be greater than 0" in errors_on(changeset).amount_cents
     end
+
+    test "records a bid_placed event" do
+      auction = auction_fixture()
+      bidder = user_fixture()
+
+      {:ok, bid} = Auctions.insert_bid(auction.id, bidder.id, 1_000)
+
+      assert [%Event{type: :bid_placed, data: data}] = Auctions.list_events(auction.id)
+      assert data == %{"bid_id" => bid.id, "bidder_id" => bidder.id, "amount_cents" => 1_000}
+    end
+
+    test "records no event for a rejected bid" do
+      auction = auction_fixture()
+
+      {:error, _changeset} = Auctions.insert_bid(auction.id, user_fixture().id, 0)
+
+      assert Auctions.list_events(auction.id) == []
+    end
   end
 
   describe "extend/2" do
@@ -179,6 +197,16 @@ defmodule LetItBid.AuctionsTest do
 
       assert :ok = Auctions.extend(auction.id, new_ends_at)
       assert Auctions.get_auction!(auction.id).ends_at == new_ends_at
+    end
+
+    test "records an extended event with the new end time" do
+      auction = auction_fixture()
+      new_ends_at = DateTime.add(auction.ends_at, 30, :second)
+
+      :ok = Auctions.extend(auction.id, new_ends_at)
+
+      assert [%Event{type: :extended, data: data}] = Auctions.list_events(auction.id)
+      assert data == %{"ends_at" => DateTime.to_iso8601(new_ends_at)}
     end
   end
 
@@ -192,11 +220,49 @@ defmodule LetItBid.AuctionsTest do
       assert closed.winning_bid_id == bid.id
     end
 
+    test "records a closed event with the winning bid" do
+      auction = auction_fixture()
+      bid = bid_fixture(auction)
+
+      {:ok, _closed} = Auctions.close(auction.id, bid.id)
+
+      assert [%Event{type: :closed, data: %{"winning_bid_id" => winning_bid_id}}] =
+               Auctions.list_events(auction.id)
+
+      assert winning_bid_id == bid.id
+    end
+
     test "closes an auction with no bids and no winner" do
       auction = auction_fixture()
 
       assert {:ok, %Auction{status: :closed, winning_bid_id: nil}} =
                Auctions.close(auction.id, nil)
+    end
+  end
+
+  describe "record_server_start/1" do
+    test "records a server_started event" do
+      auction = auction_fixture()
+
+      assert :ok = Auctions.record_server_start(auction.id)
+      assert [%Event{type: :server_started}] = Auctions.list_events(auction.id)
+    end
+  end
+
+  describe "list_events/1" do
+    test "lists one auction's events, oldest first" do
+      auction = auction_fixture()
+      other = auction_fixture()
+      :ok = Auctions.record_server_start(auction.id)
+      {:ok, _bid} = Auctions.insert_bid(auction.id, user_fixture().id, 1_000)
+      :ok = Auctions.record_server_start(other.id)
+
+      types =
+        auction.id
+        |> Auctions.list_events()
+        |> Enum.map(& &1.type)
+
+      assert types == [:server_started, :bid_placed]
     end
   end
 end
