@@ -227,6 +227,25 @@ defmodule LetItBid.Auctions do
   end
 
   @doc """
+  How a closed auction (a room from `fetch_room/1`) turned out for the
+  scope's user: `:won` if theirs is the top bid, `:lost` if they bid but
+  someone else won, otherwise `:none` (they never bid, they're logged out,
+  or the auction is still open).
+  """
+  @spec bidder_outcome(room(), Scope.t() | nil) :: :won | :lost | :none
+  def bidder_outcome(
+        %{auction: %Auction{status: :closed}, top_bid: %Bid{bidder_id: user_id}},
+        %Scope{user: %User{id: user_id}}
+      ),
+      do: :won
+
+  def bidder_outcome(%{auction: %Auction{status: :closed}} = room, %Scope{user: user}) do
+    if Enum.any?(room.bids, &(&1.bidder_id == user.id)), do: :lost, else: :none
+  end
+
+  def bidder_outcome(_room, _scope), do: :none
+
+  @doc """
   A bid form prefilled with `minimum_cents`, shown in dollars.
   """
   @spec new_bid_form(pos_integer()) :: Changeset.t()

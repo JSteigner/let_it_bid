@@ -89,6 +89,33 @@ defmodule LetItBidWeb.AuctionLive.ShowLiveTest do
     refute has_element?(lv, "#bid-form")
   end
 
+  test "tells the winner and the other bidders how it went, as it closes",
+       %{conn: conn, seller: seller, bidder: bidder, bidder_scope: bidder_scope, watcher: watcher} do
+    winner = user_fixture()
+    winner_scope = user_scope_fixture(winner)
+    auction_id = live_auction_fixture(seller, ends_at: in_ms(800)).id
+    :ok = Auctions.subscribe(auction_id)
+    {:ok, winner_lv, _html} = room(conn, winner, auction_id)
+    {:ok, loser_lv, _html} = room(conn, bidder, auction_id)
+    {:ok, watcher_lv, _html} = room(conn, watcher, auction_id)
+
+    {:ok, _bid} = Auctions.place_bid(bidder_scope, auction_id, 1_000)
+    {:ok, _bid} = Auctions.place_bid(winner_scope, auction_id, 1_100)
+
+    assert_receive {:auction_closed, _auction}, 3_000
+
+    assert has_element?(winner_lv, "#flash-success", "Hooray you won!")
+
+    assert has_element?(
+             loser_lv,
+             "#flash-error",
+             "Uh oh, looks like you lost, better luck next time"
+           )
+
+    refute has_element?(watcher_lv, "#flash-success")
+    refute has_element?(watcher_lv, "#flash-error")
+  end
+
   test "the restart banner can be dismissed", %{conn: conn, seller: seller, bidder: bidder} do
     auction_id = started_auction_id(seller)
     :ok = Auctions.subscribe(auction_id)

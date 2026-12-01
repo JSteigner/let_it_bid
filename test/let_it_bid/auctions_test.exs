@@ -1,8 +1,9 @@
 defmodule LetItBid.AuctionsTest do
   use LetItBid.DataCase, async: true
 
+  alias LetItBid.Accounts.{Scope, User}
   alias LetItBid.Auctions
-  alias LetItBid.Auctions.{Auction, Event}
+  alias LetItBid.Auctions.{Auction, Bid, Event}
 
   describe "duration_options/0" do
     test "offers 5 minutes, 15 minutes, 1 hour and 1 day" do
@@ -12,6 +13,39 @@ defmodule LetItBid.AuctionsTest do
                {"1 hour", 60},
                {"1 day", 1_440}
              ]
+    end
+  end
+
+  describe "bidder_outcome/2" do
+    setup do
+      %{you: Scope.for_user(%User{id: 1}), other_bid: %Bid{bidder_id: 2}}
+    end
+
+    test "is :won when your bid won", %{you: you} do
+      your_bid = %Bid{bidder_id: 1}
+
+      assert Auctions.bidder_outcome(closed_room([your_bid]), you) == :won
+    end
+
+    test "is :lost when you bid but someone else won", %{you: you, other_bid: other_bid} do
+      your_bid = %Bid{bidder_id: 1}
+
+      assert Auctions.bidder_outcome(closed_room([other_bid, your_bid]), you) == :lost
+    end
+
+    test "is :none when you never bid", %{you: you, other_bid: other_bid} do
+      assert Auctions.bidder_outcome(closed_room([other_bid]), you) == :none
+    end
+
+    test "is :none for a logged-out visitor", %{other_bid: other_bid} do
+      assert Auctions.bidder_outcome(closed_room([other_bid]), nil) == :none
+    end
+
+    test "is :none while the auction is still open", %{you: you} do
+      your_bid = %Bid{bidder_id: 1}
+      room = %{auction: %Auction{status: :open}, bids: [your_bid], top_bid: your_bid}
+
+      assert Auctions.bidder_outcome(room, you) == :none
     end
   end
 
@@ -342,5 +376,10 @@ defmodule LetItBid.AuctionsTest do
 
       assert types == [:server_started, :bid_placed]
     end
+  end
+
+  # A closed auction's room with these bids, highest first.
+  defp closed_room(bids) do
+    %{auction: %Auction{status: :closed}, bids: bids, top_bid: List.first(bids)}
   end
 end

@@ -57,7 +57,22 @@ defmodule LetItBidWeb.AuctionLive.Show do
 
   @impl true
   def handle_info({:bid_placed, _bid}, socket), do: {:noreply, refresh(socket)}
-  def handle_info({:auction_closed, _auction}, socket), do: {:noreply, refresh(socket)}
+  # Bidders in the room hear how it went as the auction closes.
+  def handle_info({:auction_closed, _auction}, socket) do
+    {:ok, room} =
+      socket
+      |> auction_id()
+      |> Auctions.fetch_room()
+
+    outcome = Auctions.bidder_outcome(room, socket.assigns.current_scope)
+
+    socket =
+      socket
+      |> assign_room(room)
+      |> outcome_flash(outcome)
+
+    {:noreply, socket}
+  end
 
   def handle_info({:auction_extended, _id, ends_at}, socket) do
     auction = %{socket.assigns.auction | ends_at: ends_at}
@@ -140,6 +155,13 @@ defmodule LetItBidWeb.AuctionLive.Show do
   end
 
   defp bid_result(socket, {:error, changeset}), do: assign(socket, form: to_form(changeset))
+
+  defp outcome_flash(socket, :won), do: put_flash(socket, :success, "Hooray you won!")
+
+  defp outcome_flash(socket, :lost),
+    do: put_flash(socket, :error, "Uh oh, looks like you lost, better luck next time")
+
+  defp outcome_flash(socket, :none), do: socket
 
   # Shows the banner for restart_banner_ms; a second restart starts the time
   # over, and the first timer's ref is then stale.
