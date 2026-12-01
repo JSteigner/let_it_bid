@@ -16,15 +16,20 @@ defmodule LetItBid.Auctions.AuctionFormTest do
       assert changeset(%{}).valid?
     end
 
-    test "requires a title, both prices and a duration" do
+    test "requires a title, both prices, a duration and a condition" do
       changeset = AuctionForm.changeset(%AuctionForm{}, %{})
 
       assert %{
                title: ["can't be blank"],
                starting_price: ["can't be blank"],
                min_increment: ["can't be blank"],
-               duration_minutes: ["can't be blank"]
+               duration_minutes: ["can't be blank"],
+               condition: ["can't be blank"]
              } = errors_on(changeset)
+    end
+
+    test "only accepts the listed conditions" do
+      assert %{condition: ["is invalid"]} = errors_on(changeset(%{"condition" => "like_new"}))
     end
 
     test "requires a title of 3 to 80 characters" do
@@ -89,11 +94,14 @@ defmodule LetItBid.Auctions.AuctionFormTest do
       assert attrs.ends_at == DateTime.add(now, 15, :minute)
     end
 
-    test "keeps the title and description", %{now: now} do
-      attrs = to_attrs(%{"title" => "Vintage radio", "description" => "Still works"}, now)
+    test "keeps the title, description and condition", %{now: now} do
+      attrs =
+        to_attrs(
+          %{"title" => "Vintage radio", "description" => "Still works", "condition" => "loose"},
+          now
+        )
 
-      assert attrs.title == "Vintage radio"
-      assert attrs.description == "Still works"
+      assert %{title: "Vintage radio", description: "Still works", condition: :loose} = attrs
     end
   end
 
@@ -116,7 +124,8 @@ defmodule LetItBid.Auctions.AuctionFormTest do
         "title" => "Brass telescope",
         "starting_price" => "10.00",
         "min_increment" => "1.00",
-        "duration_minutes" => "60"
+        "duration_minutes" => "60",
+        "condition" => "new_in_box"
       },
       overrides
     )

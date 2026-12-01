@@ -22,7 +22,8 @@ defmodule LetItBid.AuctionsFixtures do
       description: Faker.Lorem.sentence(),
       starting_price_cents: 1_000,
       min_increment_cents: 100,
-      ends_at: DateTime.add(DateTime.utc_now(), 1, :hour)
+      ends_at: DateTime.add(DateTime.utc_now(), 1, :hour),
+      condition: :new_in_box
     })
   end
 

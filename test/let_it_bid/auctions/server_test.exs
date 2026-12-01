@@ -36,7 +36,8 @@ defmodule LetItBid.Auctions.ServerTest do
         "title" => "Brass telescope",
         "starting_price" => "12.50",
         "min_increment" => "1",
-        "duration_minutes" => "15"
+        "duration_minutes" => "15",
+        "condition" => "loose"
       }
 
       before = DateTime.utc_now()
@@ -45,6 +46,7 @@ defmodule LetItBid.Auctions.ServerTest do
       assert auction.seller_id == seller.user.id
       assert auction.starting_price_cents == 1_250
       assert auction.min_increment_cents == 100
+      assert auction.condition == :loose
       assert DateTime.diff(auction.ends_at, before, :second) in 900..901
       assert server_running?(auction.id)
     end

@@ -31,17 +31,18 @@ defmodule LetItBid.DemoListingsTest do
     end
 
     test "doesn't list an item that's already open" do
-      auction_fixture(seller: Demo.house_seller!(), title: "Brass ship's telescope")
+      auction_fixture(seller: Demo.house_seller!(), title: "Midnight Bunny vinyl figure, 8 in")
 
       assert {:ok, created} = Demo.ensure_listings(100)
 
       assert length(created) == 9
-      refute "Brass ship's telescope" in Enum.map(created, & &1.title)
+      refute "Midnight Bunny vinyl figure, 8 in" in Enum.map(created, & &1.title)
     end
 
-    test "every catalog item makes a valid auction" do
+    test "every catalog item makes a valid auction, with a condition" do
       assert {:ok, created} = Demo.ensure_listings(100)
       assert length(created) == 10
+      assert Enum.all?(created, & &1.condition)
     end
 
     test "lists different items, each ending within the configured duration" do

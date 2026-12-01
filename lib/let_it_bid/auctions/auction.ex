@@ -13,13 +13,23 @@ defmodule LetItBid.Auctions.Auction do
   alias LetItBid.Accounts.User
   alias LetItBid.Auctions.Bid
 
-  @required_fields ~w[title starting_price_cents min_increment_cents ends_at]a
+  @required_fields ~w[title starting_price_cents min_increment_cents ends_at condition]a
   @optional_fields ~w[description]a
   @fields @required_fields ++ @optional_fields
 
   @statuses ~w[open closed]a
 
+  @condition_options [
+    {"Mint in box", :mint_in_box},
+    {"New in box", :new_in_box},
+    {"Opened (complete)", :opened_complete},
+    {"Loose", :loose},
+    {"Damaged box", :damaged_box}
+  ]
+  @conditions Enum.map(@condition_options, &elem(&1, 1))
+
   @type status :: :open | :closed
+  @type condition :: :mint_in_box | :new_in_box | :opened_complete | :loose | :damaged_box
 
   @type t :: %__MODULE__{
           id: integer() | nil,
@@ -29,6 +39,7 @@ defmodule LetItBid.Auctions.Auction do
           min_increment_cents: pos_integer() | nil,
           ends_at: DateTime.t() | nil,
           status: status(),
+          condition: condition() | nil,
           seller_id: integer() | nil,
           seller: User.t() | Ecto.Association.NotLoaded.t() | nil,
           winning_bid_id: integer() | nil,
@@ -46,6 +57,7 @@ defmodule LetItBid.Auctions.Auction do
     field :min_increment_cents, :integer
     field :ends_at, :utc_datetime_usec
     field :status, Ecto.Enum, values: @statuses, default: :open
+    field :condition, Ecto.Enum, values: @conditions
     field :top_bid_cents, :integer, virtual: true
 
     belongs_to :seller, User
@@ -54,6 +66,12 @@ defmodule LetItBid.Auctions.Auction do
 
     timestamps(type: :utc_datetime_usec)
   end
+
+  @doc """
+  The conditions a seller can pick, as `{label, value}`, best first.
+  """
+  @spec condition_options() :: [{String.t(), condition()}]
+  def condition_options, do: @condition_options
 
   @doc """
   Changeset for a new auction. `now` is the current time, used to check

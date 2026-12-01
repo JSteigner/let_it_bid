@@ -18,7 +18,8 @@ defmodule LetItBidWeb.AuctionLive.NewCreateTest do
           title: "Brass telescope",
           starting_price: "12.50",
           min_increment: "1",
-          duration_minutes: "15"
+          duration_minutes: "15",
+          condition: "mint_in_box"
         }
       )
       |> render_submit()
@@ -30,5 +31,6 @@ defmodule LetItBidWeb.AuctionLive.NewCreateTest do
     assert has_element?(home, "#flash-info", "Your item is listed")
     assert has_element?(home, "#auctions-#{auction.id}", "Brass telescope")
     assert has_element?(home, "#auctions-#{auction.id}", "$12.50")
+    assert has_element?(home, "#auctions-#{auction.id}-condition", "Mint in box")
   end
 end

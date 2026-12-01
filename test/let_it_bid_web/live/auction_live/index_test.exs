@@ -39,6 +39,25 @@ defmodule LetItBidWeb.AuctionLive.IndexTest do
       assert has_element?(lv, "#auctions-#{demo_auction.id}", "by Demo user")
     end
 
+    test "shows each auction's condition", %{conn: conn} do
+      mint = auction_fixture(condition: :mint_in_box)
+      loose = auction_fixture(condition: :loose)
+
+      {:ok, lv, _html} = live(conn, ~p"/")
+
+      assert has_element?(lv, "#auctions-#{mint.id}-condition", "Mint in box")
+      assert has_element?(lv, "#auctions-#{loose.id}-condition", "Loose")
+    end
+
+    test "shows no condition for an auction listed before conditions existed", %{conn: conn} do
+      older = auction_fixture(condition: nil)
+
+      {:ok, lv, _html} = live(conn, ~p"/")
+
+      assert has_element?(lv, "#auctions-#{older.id}")
+      refute has_element?(lv, "#auctions-#{older.id}-condition")
+    end
+
     test "names the house account LetItBid House", %{conn: conn} do
       auction = auction_fixture(seller: LetItBid.Demo.house_seller!())
 

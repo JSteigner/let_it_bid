@@ -12,15 +12,22 @@ defmodule LetItBid.Auctions.AuctionTest do
       assert changeset.valid?
     end
 
-    test "requires title, prices and ends_at" do
+    test "requires title, prices, ends_at and condition" do
       changeset = Auction.create_changeset(%Auction{}, %{}, @now)
 
       assert %{
                title: ["can't be blank"],
                starting_price_cents: ["can't be blank"],
                min_increment_cents: ["can't be blank"],
-               ends_at: ["can't be blank"]
+               ends_at: ["can't be blank"],
+               condition: ["can't be blank"]
              } = errors_on(changeset)
+    end
+
+    test "only accepts the listed conditions" do
+      changeset = Auction.create_changeset(%Auction{}, valid_attrs(condition: "like_new"), @now)
+
+      assert %{condition: ["is invalid"]} = errors_on(changeset)
     end
 
     test "requires positive prices" do
@@ -65,13 +72,26 @@ defmodule LetItBid.Auctions.AuctionTest do
     end
   end
 
+  describe "condition_options/0" do
+    test "lists the toy conditions as {label, value}, best first" do
+      assert Auction.condition_options() == [
+               {"Mint in box", :mint_in_box},
+               {"New in box", :new_in_box},
+               {"Opened (complete)", :opened_complete},
+               {"Loose", :loose},
+               {"Damaged box", :damaged_box}
+             ]
+    end
+  end
+
   defp valid_attrs(overrides \\ []) do
     Enum.into(overrides, %{
       title: "Vintage watch",
       description: "Still ticks.",
       starting_price_cents: 1_000,
       min_increment_cents: 100,
-      ends_at: DateTime.add(@now, 1, :hour)
+      ends_at: DateTime.add(@now, 1, :hour),
+      condition: :new_in_box
     })
   end
 end

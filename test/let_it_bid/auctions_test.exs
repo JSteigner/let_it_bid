@@ -5,8 +5,25 @@ defmodule LetItBid.AuctionsTest do
   alias LetItBid.Auctions.Auction
 
   describe "duration_options/0" do
-    test "offers the form's durations" do
-      assert Auctions.duration_options() == LetItBid.Auctions.AuctionForm.duration_options()
+    test "offers 5 minutes, 15 minutes, 1 hour and 1 day" do
+      assert Auctions.duration_options() == [
+               {"5 minutes", 5},
+               {"15 minutes", 15},
+               {"1 hour", 60},
+               {"1 day", 1_440}
+             ]
+    end
+  end
+
+  describe "condition_options/0" do
+    test "offers the toy conditions, best first" do
+      assert Auctions.condition_options() == [
+               {"Mint in box", :mint_in_box},
+               {"New in box", :new_in_box},
+               {"Opened (complete)", :opened_complete},
+               {"Loose", :loose},
+               {"Damaged box", :damaged_box}
+             ]
     end
   end
 

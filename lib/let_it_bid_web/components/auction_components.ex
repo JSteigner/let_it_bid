@@ -11,6 +11,9 @@ defmodule LetItBidWeb.AuctionComponents do
   alias LetItBidWeb.Format
 
   @house_email LetItBid.Demo.house_email()
+  @condition_labels Map.new(LetItBid.Auctions.condition_options(), fn {label, value} ->
+                      {value, label}
+                    end)
 
   @doc """
   One auction in a list: title, seller, current (or starting) price, and a
@@ -27,6 +30,13 @@ defmodule LetItBidWeb.AuctionComponents do
       <div class="min-w-0">
         <p class="truncate font-semibold">{@auction.title}</p>
         <p class="text-sm text-base-content/60">by {seller_name(@auction.seller)}</p>
+        <p
+          :if={@auction.condition}
+          id={"#{@id}-condition"}
+          class="mt-1 inline-block rounded-full border border-base-300 px-2 py-0.5 text-xs text-base-content/70"
+        >
+          {condition_label(@auction.condition)}
+        </p>
       </div>
       <div class="shrink-0 text-right">
         <p class="font-semibold tabular-nums">{Format.money(current_price(@auction))}</p>
@@ -64,6 +74,8 @@ defmodule LetItBidWeb.AuctionComponents do
     do: starting_price
 
   defp current_price(%{top_bid_cents: top_bid}), do: top_bid
+
+  defp condition_label(condition), do: Map.fetch!(@condition_labels, condition)
 
   defp price_label(%{top_bid_cents: nil}), do: "starting price"
   defp price_label(_auction), do: "current bid"

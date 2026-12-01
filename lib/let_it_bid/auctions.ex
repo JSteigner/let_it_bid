@@ -55,6 +55,12 @@ defmodule LetItBid.Auctions do
   defdelegate duration_options(), to: AuctionForm
 
   @doc """
+  The conditions a seller can pick, as `{label, value}`, best first.
+  """
+  @spec condition_options() :: [{String.t(), Auction.condition()}]
+  defdelegate condition_options(), to: Auction
+
+  @doc """
   A changeset for the "sell an item" form, for live validation.
   """
   @spec change_auction_form(map()) :: Changeset.t()
