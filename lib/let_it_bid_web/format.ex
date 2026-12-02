@@ -24,6 +24,35 @@ defmodule LetItBidWeb.Format do
     "$#{dollars}.#{remainder}"
   end
 
+  @doc """
+  Formats a fraction as a percentage with one decimal (`0.8462` is
+  `"84.6%"`), or `"—"` when there's no value.
+  """
+  @spec percent(Decimal.t() | nil) :: String.t()
+  def percent(nil), do: "—"
+
+  def percent(%Decimal{} = fraction) do
+    fraction
+    |> Decimal.mult(100)
+    |> Decimal.round(1)
+    |> Decimal.to_string(:normal)
+    |> Kernel.<>("%")
+  end
+
+  @doc """
+  Formats a ratio as a multiple with two decimals (`1.46` is `"1.46×"`), or
+  `"—"` when there's no value.
+  """
+  @spec multiple(Decimal.t() | nil) :: String.t()
+  def multiple(nil), do: "—"
+
+  def multiple(%Decimal{} = ratio) do
+    ratio
+    |> Decimal.round(2)
+    |> Decimal.to_string(:normal)
+    |> Kernel.<>("×")
+  end
+
   defp group_thousands(digits) do
     digits
     |> String.reverse()

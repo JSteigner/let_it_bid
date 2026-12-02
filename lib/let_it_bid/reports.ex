@@ -60,7 +60,31 @@ defmodule LetItBid.Reports do
   @spec bidders() :: [BidderReport.t()]
   def bidders do
     BidderReport
-    |> order_by(desc: :wins, desc: :amount_won_cents, asc: :name)
+    |> by_wins()
+    |> Repo.all()
+  end
+
+  @doc """
+  The last `count` weeks of sales, the oldest of them first.
+  """
+  @spec recent_weeks(pos_integer()) :: [WeeklySales.t()]
+  def recent_weeks(count) do
+    WeeklySales
+    |> order_by(desc: :week)
+    |> limit(^count)
+    |> Repo.all()
+    |> Enum.reverse()
+  end
+
+  @doc """
+  The `count` bidders with the most wins (then the most won), in the order
+  of `bidders/0`.
+  """
+  @spec top_bidders(pos_integer()) :: [BidderReport.t()]
+  def top_bidders(count) do
+    BidderReport
+    |> by_wins()
+    |> limit(^count)
     |> Repo.all()
   end
 
@@ -102,6 +126,8 @@ defmodule LetItBid.Reports do
       restarts_last_7_days: restarts_between(week_start, today)
     }
   end
+
+  defp by_wins(query), do: order_by(query, desc: :wins, desc: :amount_won_cents, asc: :name)
 
   defp restarts_between(first_day, last_day) do
     DailyServerStarts

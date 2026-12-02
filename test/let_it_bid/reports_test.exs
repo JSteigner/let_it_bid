@@ -3,7 +3,7 @@ defmodule LetItBid.ReportsTest do
 
   import Ecto.Query
 
-  alias LetItBid.{Accounts, Auctions, Demo, Reports}
+  alias LetItBid.{Accounts, Demo, Reports}
   alias LetItBid.Auctions.{Auction, Bid, Event}
   alias LetItBid.Reports.{AuctionReport, BidderReport, DailyServerStarts, History, WeeklySales}
 
@@ -45,6 +45,24 @@ defmodule LetItBid.ReportsTest do
 
       assert %AuctionReport{sold: false, final_price_cents: nil, bid_count: 0, bidder_count: 0} =
                rows[unsold.id]
+    end
+
+    test "leaves out live house listings that closed with no bids" do
+      house = Demo.house_seller!()
+      unbid_house = closed_auction(seller: house)
+      bid_house = closed_auction([seller: house], [{user_fixture(), 1_000, 100}])
+      unbid_archive = closed_auction(seller: user_fixture(email: "archive@letitbid.invalid"))
+      unbid_real = closed_auction()
+
+      ids =
+        Reports.auctions()
+        |> Enum.map(& &1.id)
+        |> Enum.sort()
+
+      expected = Enum.sort([bid_house.id, unbid_archive.id, unbid_real.id])
+
+      assert ids == expected
+      refute unbid_house.id in ids
     end
 
     test "counts a bid exactly 60 seconds before the end as last-minute, but not one at 61" do
@@ -167,6 +185,44 @@ defmodule LetItBid.ReportsTest do
         |> Enum.sort()
 
       assert names_and_kinds == [{"Demo user", :demo}, {"vinyl.vault (bot)", :house_bot}]
+    end
+  end
+
+  describe "recent_weeks/1" do
+    test "returns the last weeks, the oldest of them first" do
+      for weeks_ago <- 0..3 do
+        closed_auction(ends_at: DateTime.add(@now, -weeks_ago * 7, :day))
+      end
+
+      weeks =
+        2
+        |> Reports.recent_weeks()
+        |> Enum.map(& &1.week)
+
+      assert weeks == [~D[2026-11-16], ~D[2026-11-23]]
+    end
+
+    test "returns every week when there are fewer" do
+      closed_auction()
+
+      assert [%WeeklySales{week: ~D[2026-11-23]}] = Reports.recent_weeks(8)
+    end
+  end
+
+  describe "top_bidders/1" do
+    test "returns the first bidders in the order of bidders/0" do
+      bidders = for name <- ~w[ana ben cy], do: user_fixture(email: "#{name}@example.com")
+
+      for {bidder, wins} <- Enum.zip(bidders, [1, 3, 2]), _win <- 1..wins do
+        closed_auction([], [{bidder, 1_000, 100}])
+      end
+
+      names =
+        2
+        |> Reports.top_bidders()
+        |> Enum.map(& &1.name)
+
+      assert names == ["ben", "cy"]
     end
   end
 
@@ -316,33 +372,10 @@ defmodule LetItBid.ReportsTest do
     end
   end
 
-  # A closed auction ending at `ends_at` (default @now), with bids given as
-  # {bidder, amount_cents, seconds_before_the_end}. The highest bid wins.
+  # A closed auction ending at @now unless `attrs` says otherwise.
   defp closed_auction(attrs \\ [], bids \\ []) do
-    ends_at = Keyword.get(attrs, :ends_at, @now)
-
-    auction =
-      attrs
-      |> Keyword.put(:ends_at, ends_at)
-      |> auction_fixture()
-
-    winning_bid_id =
-      bids
-      |> Enum.map(fn {bidder, amount_cents, seconds_before_end} ->
-        inserted_at = DateTime.add(ends_at, -seconds_before_end)
-        bid_fixture(auction, bidder: bidder, amount_cents: amount_cents, inserted_at: inserted_at)
-      end)
-      |> top_bid_id()
-
-    {:ok, closed} = Auctions.close(auction.id, winning_bid_id)
-    closed
-  end
-
-  defp top_bid_id([]), do: nil
-
-  defp top_bid_id(bids) do
-    bids
-    |> Enum.max_by(& &1.amount_cents)
-    |> Map.fetch!(:id)
+    attrs
+    |> Keyword.put_new(:ends_at, @now)
+    |> closed_auction_fixture(bids)
   end
 end
