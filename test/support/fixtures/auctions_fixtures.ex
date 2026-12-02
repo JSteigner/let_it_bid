@@ -12,7 +12,7 @@ defmodule LetItBid.AuctionsFixtures do
   alias LetItBid.Accounts.Scope
   alias LetItBid.AccountsFixtures
   alias LetItBid.Auctions
-  alias LetItBid.Auctions.{Auction, Bid, Server, ServerSupervisor}
+  alias LetItBid.Auctions.{Auction, Bid, Event, Server, ServerSupervisor}
   alias LetItBid.Repo
 
   @spec valid_auction_attributes(map() | keyword()) :: map()
@@ -48,7 +48,24 @@ defmodule LetItBid.AuctionsFixtures do
     Repo.insert!(%Bid{
       auction_id: auction.id,
       bidder_id: bidder.id,
-      amount_cents: Map.get(attrs, :amount_cents, auction.starting_price_cents)
+      amount_cents: Map.get(attrs, :amount_cents, auction.starting_price_cents),
+      inserted_at: Map.get(attrs, :inserted_at)
+    })
+  end
+
+  @doc """
+  Inserts an event for the auction directly. `attrs` can set `data` and
+  `inserted_at` (default: now).
+  """
+  @spec event_fixture(Auction.t(), Event.type(), map() | keyword()) :: Event.t()
+  def event_fixture(%Auction{} = auction, type, attrs \\ %{}) do
+    attrs = Map.new(attrs)
+
+    Repo.insert!(%Event{
+      auction_id: auction.id,
+      type: type,
+      data: Map.get(attrs, :data, %{}),
+      inserted_at: Map.get(attrs, :inserted_at)
     })
   end
 
