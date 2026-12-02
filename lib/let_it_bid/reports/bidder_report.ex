@@ -7,14 +7,14 @@ defmodule LetItBid.Reports.BidderReport do
 
   use Ecto.Schema
 
-  alias LetItBid.Reports
+  alias LetItBid.Reports.Kind
 
-  @kinds Reports.kinds()
+  @kinds Kind.values()
 
   @type t :: %__MODULE__{
           bidder_id: integer(),
           name: String.t(),
-          kind: Reports.kind(),
+          kind: Kind.t(),
           bids: pos_integer(),
           auctions_bid_on: pos_integer(),
           wins: non_neg_integer(),

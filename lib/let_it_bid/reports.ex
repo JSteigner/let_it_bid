@@ -8,15 +8,12 @@ defmodule LetItBid.Reports do
   import Ecto.Query
 
   alias LetItBid.Repo
-  alias LetItBid.Reports.{AuctionReport, BidderReport, DailyServerStarts, WeeklySales}
-
-  @kinds ~w[house house_bot demo real]a
+  alias LetItBid.Reports.{AuctionReport, BidderReport, DailyServerStarts, Kind, WeeklySales}
 
   @typedoc """
-  Who a user is in reports: the house (the house seller and its archive),
-  one of the house bots, a demo user, or a real user.
+  Who a user is in reports; see `LetItBid.Reports.Kind`.
   """
-  @type kind :: :house | :house_bot | :demo | :real
+  @type kind :: Kind.t()
 
   @type headline :: %{
           closed: non_neg_integer(),
@@ -26,12 +23,6 @@ defmodule LetItBid.Reports do
           avg_bids_per_auction: Decimal.t() | nil,
           restarts_last_7_days: non_neg_integer()
         }
-
-  @doc """
-  The kinds of user reports tell apart.
-  """
-  @spec kinds() :: [kind()]
-  def kinds, do: @kinds
 
   @doc """
   Every closed auction, the most recently closed first.
