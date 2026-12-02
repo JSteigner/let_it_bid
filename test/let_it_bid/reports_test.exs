@@ -188,6 +188,44 @@ defmodule LetItBid.ReportsTest do
     end
   end
 
+  describe "recent_weeks/1" do
+    test "returns the last weeks, the oldest of them first" do
+      for weeks_ago <- 0..3 do
+        closed_auction(ends_at: DateTime.add(@now, -weeks_ago * 7, :day))
+      end
+
+      weeks =
+        2
+        |> Reports.recent_weeks()
+        |> Enum.map(& &1.week)
+
+      assert weeks == [~D[2026-11-16], ~D[2026-11-23]]
+    end
+
+    test "returns every week when there are fewer" do
+      closed_auction()
+
+      assert [%WeeklySales{week: ~D[2026-11-23]}] = Reports.recent_weeks(8)
+    end
+  end
+
+  describe "top_bidders/1" do
+    test "returns the first bidders in the order of bidders/0" do
+      bidders = for name <- ~w[ana ben cy], do: user_fixture(email: "#{name}@example.com")
+
+      for {bidder, wins} <- Enum.zip(bidders, [1, 3, 2]), _win <- 1..wins do
+        closed_auction([], [{bidder, 1_000, 100}])
+      end
+
+      names =
+        2
+        |> Reports.top_bidders()
+        |> Enum.map(& &1.name)
+
+      assert names == ["ben", "cy"]
+    end
+  end
+
   describe "server_starts_daily/0" do
     test "counts starts and restarts by day, for open auctions too" do
       first = auction_fixture()
