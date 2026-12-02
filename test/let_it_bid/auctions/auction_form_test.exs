@@ -1,7 +1,7 @@
 defmodule LetItBid.Auctions.AuctionFormTest do
   use LetItBid.DataCase, async: true
 
-  alias LetItBid.Auctions.AuctionForm
+  alias LetItBid.Auctions.{AuctionForm, Condition}
 
   describe "duration_options/0" do
     test "offers 5 minutes, 15 minutes, 1 hour and 1 day" do
@@ -30,6 +30,15 @@ defmodule LetItBid.Auctions.AuctionFormTest do
 
     test "only accepts the listed conditions" do
       assert %{condition: ["is invalid"]} = errors_on(changeset(%{"condition" => "like_new"}))
+    end
+
+    test "accepts every condition" do
+      accepted =
+        Enum.filter(Condition.values(), fn condition ->
+          changeset(%{"condition" => Atom.to_string(condition)}).valid?
+        end)
+
+      assert accepted == Condition.values()
     end
 
     test "requires a title of 3 to 80 characters" do

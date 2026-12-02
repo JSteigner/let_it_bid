@@ -9,7 +9,7 @@ defmodule LetItBid.Auctions.AuctionForm do
 
   import Ecto.Changeset
 
-  alias LetItBid.Auctions.Auction
+  alias LetItBid.Auctions.Condition
 
   @required_fields ~w[title starting_price min_increment duration_minutes condition]a
   @optional_fields ~w[description]a
@@ -17,7 +17,7 @@ defmodule LetItBid.Auctions.AuctionForm do
 
   @duration_options [{"5 minutes", 5}, {"15 minutes", 15}, {"1 hour", 60}, {"1 day", 1_440}]
   @max_price 1_000_000
-  @conditions Enum.map(Auction.condition_options(), &elem(&1, 1))
+  @conditions Condition.values()
 
   @type t :: %__MODULE__{
           title: String.t() | nil,
@@ -25,7 +25,7 @@ defmodule LetItBid.Auctions.AuctionForm do
           starting_price: Decimal.t() | nil,
           min_increment: Decimal.t() | nil,
           duration_minutes: pos_integer() | nil,
-          condition: Auction.condition() | nil
+          condition: Condition.t() | nil
         }
 
   @primary_key false
@@ -47,7 +47,7 @@ defmodule LetItBid.Auctions.AuctionForm do
   @doc """
   Validates the form: a title, positive prices in whole cents up to
   $1,000,000, one of `duration_options/0`, and a condition from
-  `LetItBid.Auctions.Auction.condition_options/0`.
+  `LetItBid.Auctions.Condition.options/0`.
   """
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(form, attrs) do
@@ -70,7 +70,7 @@ defmodule LetItBid.Auctions.AuctionForm do
           starting_price_cents: pos_integer(),
           min_increment_cents: pos_integer(),
           ends_at: DateTime.t(),
-          condition: Auction.condition()
+          condition: Condition.t()
         }
   def to_auction_attrs(%__MODULE__{} = form, now) do
     %{

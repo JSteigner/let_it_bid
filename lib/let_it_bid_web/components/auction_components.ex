@@ -9,14 +9,11 @@ defmodule LetItBidWeb.AuctionComponents do
 
   alias Phoenix.LiveView.Rendered
 
-  alias LetItBid.Auctions.{Auction, Bid}
+  alias LetItBid.Auctions.{Auction, Bid, Condition}
+  alias LetItBid.Demo
   alias LetItBidWeb.Format
 
-  @house_email LetItBid.Demo.house_email()
-  @house_bidder_emails LetItBid.Demo.house_bidder_emails()
-  @condition_labels Map.new(LetItBid.Auctions.condition_options(), fn {label, value} ->
-                      {value, label}
-                    end)
+  @condition_labels Map.new(Condition.options(), fn {label, value} -> {value, label} end)
 
   @doc """
   One auction in a list: title, seller, current (or starting) price, and a
@@ -183,13 +180,14 @@ defmodule LetItBidWeb.AuctionComponents do
   defp high_bidder_label(%{status: :closed}), do: "Winner"
   defp high_bidder_label(_auction), do: "High bidder"
 
-  defp user_name(%{email: @house_email}), do: "LetItBid House"
-
-  defp user_name(%{email: email}) when email in @house_bidder_emails,
-    do: "#{local_part(email)} (bot)"
-
-  defp user_name(%{demo: true}), do: "Demo user"
-  defp user_name(%{email: email}), do: local_part(email)
+  defp user_name(%{email: email} = user) do
+    cond do
+      email == Demo.house_email() -> "LetItBid House"
+      email in Demo.house_bidder_emails() -> "#{local_part(email)} (bot)"
+      user.demo -> "Demo user"
+      true -> local_part(email)
+    end
+  end
 
   defp local_part(email) do
     email

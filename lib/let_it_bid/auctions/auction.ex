@@ -11,25 +11,17 @@ defmodule LetItBid.Auctions.Auction do
   import Ecto.Changeset
 
   alias LetItBid.Accounts.User
-  alias LetItBid.Auctions.Bid
+  alias LetItBid.Auctions.{Bid, Condition}
 
   @required_fields ~w[title starting_price_cents min_increment_cents ends_at condition]a
   @optional_fields ~w[description]a
   @fields @required_fields ++ @optional_fields
 
   @statuses ~w[open closed]a
-
-  @condition_options [
-    {"Mint in box", :mint_in_box},
-    {"New in box", :new_in_box},
-    {"Opened (complete)", :opened_complete},
-    {"Loose", :loose},
-    {"Damaged box", :damaged_box}
-  ]
-  @conditions Enum.map(@condition_options, &elem(&1, 1))
+  @conditions Condition.values()
 
   @type status :: :open | :closed
-  @type condition :: :mint_in_box | :new_in_box | :opened_complete | :loose | :damaged_box
+  @type condition :: Condition.t()
 
   @type t :: %__MODULE__{
           id: integer() | nil,
@@ -66,12 +58,6 @@ defmodule LetItBid.Auctions.Auction do
 
     timestamps(type: :utc_datetime_usec)
   end
-
-  @doc """
-  The conditions a seller can pick, as `{label, value}`, best first.
-  """
-  @spec condition_options() :: [{String.t(), condition()}]
-  def condition_options, do: @condition_options
 
   @doc """
   Changeset for a new auction. `now` is the current time, used to check
