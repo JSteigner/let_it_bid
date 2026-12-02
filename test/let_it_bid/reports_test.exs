@@ -3,7 +3,7 @@ defmodule LetItBid.ReportsTest do
 
   import Ecto.Query
 
-  alias LetItBid.{Accounts, Auctions, Demo, Reports}
+  alias LetItBid.{Accounts, Demo, Reports}
   alias LetItBid.Auctions.{Auction, Bid, Event}
   alias LetItBid.Reports.{AuctionReport, BidderReport, DailyServerStarts, History, WeeklySales}
 
@@ -316,33 +316,10 @@ defmodule LetItBid.ReportsTest do
     end
   end
 
-  # A closed auction ending at `ends_at` (default @now), with bids given as
-  # {bidder, amount_cents, seconds_before_the_end}. The highest bid wins.
+  # A closed auction ending at @now unless `attrs` says otherwise.
   defp closed_auction(attrs \\ [], bids \\ []) do
-    ends_at = Keyword.get(attrs, :ends_at, @now)
-
-    auction =
-      attrs
-      |> Keyword.put(:ends_at, ends_at)
-      |> auction_fixture()
-
-    winning_bid_id =
-      bids
-      |> Enum.map(fn {bidder, amount_cents, seconds_before_end} ->
-        inserted_at = DateTime.add(ends_at, -seconds_before_end)
-        bid_fixture(auction, bidder: bidder, amount_cents: amount_cents, inserted_at: inserted_at)
-      end)
-      |> top_bid_id()
-
-    {:ok, closed} = Auctions.close(auction.id, winning_bid_id)
-    closed
-  end
-
-  defp top_bid_id([]), do: nil
-
-  defp top_bid_id(bids) do
-    bids
-    |> Enum.max_by(& &1.amount_cents)
-    |> Map.fetch!(:id)
+    attrs
+    |> Keyword.put_new(:ends_at, @now)
+    |> closed_auction_fixture(bids)
   end
 end

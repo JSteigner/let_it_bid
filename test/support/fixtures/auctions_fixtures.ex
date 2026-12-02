@@ -9,7 +9,7 @@ defmodule LetItBid.AuctionsFixtures do
   and starts a real server.
   """
 
-  alias LetItBid.Accounts.Scope
+  alias LetItBid.Accounts.{Scope, User}
   alias LetItBid.AccountsFixtures
   alias LetItBid.Auctions
   alias LetItBid.Auctions.{Auction, Bid, Event, Server, ServerSupervisor}
@@ -51,6 +51,34 @@ defmodule LetItBid.AuctionsFixtures do
       amount_cents: Map.get(attrs, :amount_cents, auction.starting_price_cents),
       inserted_at: Map.get(attrs, :inserted_at)
     })
+  end
+
+  @doc """
+  Inserts a closed auction ending at `attrs[:ends_at]` (default: an hour
+  ago), with bids given as `{bidder, amount_cents, seconds_before_the_end}`,
+  and closes it through `LetItBid.Auctions.close/2`: the highest bid wins.
+  """
+  @spec closed_auction_fixture(keyword(), [{User.t(), pos_integer(), non_neg_integer()}]) ::
+          Auction.t()
+  def closed_auction_fixture(attrs \\ [], bids \\ []) do
+    ends_at =
+      Keyword.get_lazy(attrs, :ends_at, fn -> DateTime.add(DateTime.utc_now(), -1, :hour) end)
+
+    auction =
+      attrs
+      |> Keyword.put(:ends_at, ends_at)
+      |> auction_fixture()
+
+    winning_bid_id =
+      bids
+      |> Enum.map(fn {bidder, amount_cents, seconds_before_end} ->
+        inserted_at = DateTime.add(ends_at, -seconds_before_end)
+        bid_fixture(auction, bidder: bidder, amount_cents: amount_cents, inserted_at: inserted_at)
+      end)
+      |> top_bid_id()
+
+    {:ok, closed} = Auctions.close(auction.id, winning_bid_id)
+    closed
   end
 
   @doc """
@@ -101,6 +129,14 @@ defmodule LetItBid.AuctionsFixtures do
     end
 
     :ok
+  end
+
+  defp top_bid_id([]), do: nil
+
+  defp top_bid_id(bids) do
+    bids
+    |> Enum.max_by(& &1.amount_cents)
+    |> Map.fetch!(:id)
   end
 
   defp stop_server(pid) do
