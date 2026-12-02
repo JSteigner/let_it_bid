@@ -34,6 +34,21 @@ defmodule LetItBid.DemoTest do
     end
   end
 
+  describe "catalog/0" do
+    test "lists the catalog's toys as auction attributes" do
+      catalog = Demo.catalog()
+
+      assert length(catalog) == 10
+
+      assert %{
+               title: "Midnight Bunny vinyl figure, 8 in",
+               condition: "mint_in_box",
+               starting_price_cents: 6_500,
+               min_increment_cents: 500
+             } = hd(catalog)
+    end
+  end
+
   describe "house_bidders!/0" do
     test "creates three confirmed, non-demo house bidders once, then returns them" do
       bidders = Demo.house_bidders!()
