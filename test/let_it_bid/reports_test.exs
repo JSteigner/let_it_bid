@@ -47,6 +47,24 @@ defmodule LetItBid.ReportsTest do
                rows[unsold.id]
     end
 
+    test "leaves out live house listings that closed with no bids" do
+      house = Demo.house_seller!()
+      unbid_house = closed_auction(seller: house)
+      bid_house = closed_auction([seller: house], [{user_fixture(), 1_000, 100}])
+      unbid_archive = closed_auction(seller: user_fixture(email: "archive@letitbid.invalid"))
+      unbid_real = closed_auction()
+
+      ids =
+        Reports.auctions()
+        |> Enum.map(& &1.id)
+        |> Enum.sort()
+
+      expected = Enum.sort([bid_house.id, unbid_archive.id, unbid_real.id])
+
+      assert ids == expected
+      refute unbid_house.id in ids
+    end
+
     test "counts a bid exactly 60 seconds before the end as last-minute, but not one at 61" do
       auction = closed_auction([], [{user_fixture(), 1_000, 61}, {user_fixture(), 1_100, 60}])
 
