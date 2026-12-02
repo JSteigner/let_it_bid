@@ -1,0 +1,94 @@
+<Layouts.app flash={@flash} current_scope={@current_scope}>
+  <.header>
+    Reports
+    <:subtitle>
+      <span id="reports-note">
+        Closed auctions, including seeded history. Updates live as auctions close.
+      </span>
+    </:subtitle>
+  </.header>
+
+  <p
+    :if={@headline.closed == 0}
+    id="reports-empty"
+    class="rounded-box border border-dashed border-base-300 py-6 text-center text-base-content/60"
+  >
+    No auctions have closed yet.
+  </p>
+
+  <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <.stat id="headline-closed" label="Auctions closed" value={@headline.closed} />
+    <.stat
+      id="headline-sell-through"
+      label="Sell-through"
+      value={Format.percent(@headline.sell_through)}
+    />
+    <.stat id="headline-gmv" label="GMV" value={Format.money(@headline.gmv_cents)} />
+    <.stat
+      id="headline-avg-bids"
+      label="Avg. bids per auction"
+      value={average(@headline.avg_bids_per_auction)}
+    />
+    <.stat
+      id="headline-restarts"
+      label="Server restarts, 7 days"
+      value={@headline.restarts_last_7_days}
+    />
+  </div>
+
+  <section class="pt-8">
+    <h2 class="text-lg font-semibold">Last 8 weeks</h2>
+    <div class="mt-3 overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="text-left text-base-content/60">
+          <tr>
+            <th class="py-2 font-medium">Week</th>
+            <th class="py-2 text-right font-medium">Closed</th>
+            <th class="py-2 text-right font-medium">Sold</th>
+            <th class="py-2 text-right font-medium">Sell-through</th>
+            <th class="py-2 pl-6 font-medium">GMV</th>
+            <th class="py-2 text-right font-medium">Price lift</th>
+          </tr>
+        </thead>
+        <tbody id="weekly-sales" phx-update="stream" class="divide-y divide-base-300">
+          <tr :for={{id, week} <- @streams.weeks} id={id}>
+            <td class="py-2 whitespace-nowrap">{week_label(week.week)}</td>
+            <td class="py-2 text-right tabular-nums">{week.closed}</td>
+            <td class="py-2 text-right tabular-nums">{week.sold}</td>
+            <td class="py-2 text-right tabular-nums">{Format.percent(week.sell_through)}</td>
+            <td class="py-2 pl-6">
+              <span class="tabular-nums">{Format.money(week.gmv_cents)}</span>
+              <div class="mt-1 h-1 w-24 rounded-full bg-base-300">
+                <div
+                  class="h-1 rounded-full bg-primary transition-[width] duration-500"
+                  style={"width: #{bar_width(week.gmv_cents, @best_week_gmv)}%"}
+                />
+              </div>
+            </td>
+            <td class="py-2 text-right tabular-nums">
+              {Format.multiple(week.median_price_lift)}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="pt-8">
+    <h2 class="text-lg font-semibold">Top bidders</h2>
+    <ol id="top-bidders" phx-update="stream" class="mt-3 divide-y divide-base-300 text-sm">
+      <li
+        :for={{id, bidder} <- @streams.bidders}
+        id={id}
+        class="flex items-center justify-between gap-4 py-2"
+      >
+        <span class="truncate font-medium">{bidder.name}</span>
+        <span class="shrink-0 tabular-nums text-base-content/70">
+          won {bidder.wins} · {Format.percent(bidder.win_rate)} · {Format.money(
+            bidder.amount_won_cents
+          )}
+        </span>
+      </li>
+    </ol>
+  </section>
+</Layouts.app>
