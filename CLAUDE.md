@@ -7,7 +7,7 @@ Postgres 18 on port 5432 by default: a local install (Postgres.app here) or `doc
 
 ## Commands
 - Test: `mix test` (single test: `mix test test/path_test.exs:42`; rerun failures: `mix test --failed`)
-- Before finishing any task: `mix precommit` (compile with warnings as errors, `xref` for compile-time dependencies, unlock unused deps, `hex.audit` for retired or vulnerable packages, format, `credo --strict`, `dialyzer`, then tests with a 95% minimum coverage via `mix coveralls`). Check its exit code (`mix precommit; echo $?`), not just the last lines: a failing test doesn't stop the run.
+- Before finishing any task: `mix precommit` (compile with warnings as errors, `xref` for compile-time dependencies, fail on unused deps in `mix.lock`, `hex.audit` for retired or vulnerable packages, format, `credo --strict`, `dialyzer`, then tests with a 95% minimum coverage via `mix coveralls`). Check its exit code (`mix precommit; echo $?`), not just the last lines: a failing test doesn't stop the run.
 - Coverage report: `mix coveralls.html` (writes `cover/excoveralls.html`)
 - Docs: `mix docs` (writes `doc/index.html`)
 

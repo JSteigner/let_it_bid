@@ -128,7 +128,8 @@ defmodule LetItBid.MixProject do
         # No compile-time dependency on a module that has dependencies of its
         # own, so one edit can't recompile a chain of files (cycles included).
         "xref graph --label compile-connected --fail-above 0",
-        "deps.unlock --unused",
+        # Fails on unused entries in mix.lock instead of quietly removing them.
+        "deps.unlock --check-unused",
         # Fails on retired Hex packages and ones with security advisories.
         # Run through cmd: hex.audit lives in the Hex archive, which an alias
         # can't load as a task; cmd still stops the alias if it fails.
