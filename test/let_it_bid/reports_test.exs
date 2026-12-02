@@ -1,8 +1,11 @@
 defmodule LetItBid.ReportsTest do
   use LetItBid.DataCase, async: true
 
+  import Ecto.Query
+
   alias LetItBid.{Accounts, Auctions, Demo, Reports}
-  alias LetItBid.Reports.{AuctionReport, BidderReport, DailyServerStarts, WeeklySales}
+  alias LetItBid.Auctions.{Auction, Bid, Event}
+  alias LetItBid.Reports.{AuctionReport, BidderReport, DailyServerStarts, History, WeeklySales}
 
   # A Wednesday; its week starts on Monday 2026-11-23.
   @now ~U[2026-11-25 12:00:00.000000Z]
@@ -213,6 +216,103 @@ defmodule LetItBid.ReportsTest do
                avg_bids_per_auction: nil,
                restarts_last_7_days: 0
              }
+    end
+  end
+
+  # Each view's totals, checked against the raw tables over a seeded history.
+  describe "reconciliation" do
+    setup do
+      {:ok, _counts} = History.seed(days: 14, seed: 1, now: @now)
+      :ok
+    end
+
+    test "weekly GMV adds up to the winning bids" do
+      gmv =
+        Reports.weekly_sales()
+        |> Enum.map(& &1.gmv_cents)
+        |> Enum.sum()
+
+      winning_bids =
+        Auction
+        |> join(:inner, [a], w in Bid, on: w.id == a.winning_bid_id)
+        |> where([a], a.status == :closed)
+        |> select([_a, w], sum(w.amount_cents))
+        |> Repo.one()
+
+      assert gmv > 0
+      assert gmv == winning_bids
+    end
+
+    test "weekly closed and sold counts add up to the closed and sold auctions" do
+      weeks = Reports.weekly_sales()
+
+      weekly_closed =
+        weeks
+        |> Enum.map(& &1.closed)
+        |> Enum.sum()
+
+      weekly_sold =
+        weeks
+        |> Enum.map(& &1.sold)
+        |> Enum.sum()
+
+      closed =
+        Auction
+        |> where(status: :closed)
+        |> Repo.aggregate(:count)
+
+      sold =
+        Auction
+        |> where([a], a.status == :closed and not is_nil(a.winning_bid_id))
+        |> Repo.aggregate(:count)
+
+      assert weekly_closed == closed
+      assert weekly_sold == sold
+    end
+
+    test "auction bid counts add up to the bids on closed auctions" do
+      bid_counts =
+        Reports.auctions()
+        |> Enum.map(& &1.bid_count)
+        |> Enum.sum()
+
+      bids =
+        Bid
+        |> join(:inner, [b], a in Auction, on: a.id == b.auction_id and a.status == :closed)
+        |> Repo.aggregate(:count)
+
+      assert bid_counts > 0
+      assert bid_counts == bids
+    end
+
+    test "daily restarts add up to the server starts after each auction's first" do
+      restarts =
+        Reports.server_starts_daily()
+        |> Enum.map(& &1.restarts)
+        |> Enum.sum()
+
+      {start_count, auctions_started} =
+        Event
+        |> where(type: :server_started)
+        |> select([e], {count(), count(e.auction_id, :distinct)})
+        |> Repo.one()
+
+      assert restarts > 0
+      assert restarts == start_count - auctions_started
+    end
+
+    test "bidders' wins add up to the sold auctions" do
+      wins =
+        Reports.bidders()
+        |> Enum.map(& &1.wins)
+        |> Enum.sum()
+
+      sold =
+        Auction
+        |> where([a], a.status == :closed and not is_nil(a.winning_bid_id))
+        |> Repo.aggregate(:count)
+
+      assert wins == sold
     end
   end
 

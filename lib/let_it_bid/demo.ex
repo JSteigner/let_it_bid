@@ -57,6 +57,13 @@ defmodule LetItBid.Demo do
   def former_demo_user!, do: get_or_create_user!(@former_demo_email, true)
 
   @doc """
+  The toys house auctions are listed from (`priv/demo/catalog.json`): each
+  with a title, description, condition and prices, as auction attributes.
+  """
+  @spec catalog() :: [map()]
+  def catalog, do: @catalog
+
+  @doc """
   The house bidders that counter-bid demo users on house auctions (see
   `LetItBid.Demo.Bidders`). Confirmed, non-demo accounts, so cleanup keeps
   them. Created on first use.
