@@ -21,6 +21,7 @@ defmodule LetItBid.Auctions do
     AuctionForm,
     Bid,
     BidForm,
+    Condition,
     Event,
     Rules,
     Server,
@@ -75,8 +76,8 @@ defmodule LetItBid.Auctions do
   @doc """
   The conditions a seller can pick, as `{label, value}`, best first.
   """
-  @spec condition_options() :: [{String.t(), Auction.condition()}]
-  defdelegate condition_options(), to: Auction
+  @spec condition_options() :: [{String.t(), Condition.t()}]
+  def condition_options, do: Condition.options()
 
   @doc """
   A changeset for the "sell an item" form, for live validation.

@@ -7,19 +7,19 @@ defmodule LetItBid.Reports.AuctionReport do
 
   use Ecto.Schema
 
-  alias LetItBid.Auctions.Auction
-  alias LetItBid.Reports
+  alias LetItBid.Auctions.Condition
+  alias LetItBid.Reports.Kind
 
-  @conditions Enum.map(Auction.condition_options(), &elem(&1, 1))
-  @kinds Reports.kinds()
+  @conditions Condition.values()
+  @kinds Kind.values()
 
   @type t :: %__MODULE__{
           id: integer(),
           title: String.t(),
-          condition: Auction.condition() | nil,
+          condition: Condition.t() | nil,
           seller_id: integer(),
           seller_name: String.t(),
-          seller_kind: Reports.kind(),
+          seller_kind: Kind.t(),
           closed_at: DateTime.t(),
           week: Date.t(),
           starting_price_cents: pos_integer(),

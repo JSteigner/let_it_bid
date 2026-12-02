@@ -10,12 +10,6 @@ defmodule LetItBid.ReportsTest do
   # A Wednesday; its week starts on Monday 2026-11-23.
   @now ~U[2026-11-25 12:00:00.000000Z]
 
-  describe "kinds/0" do
-    test "lists the kinds of user reports tell apart" do
-      assert Reports.kinds() == [:house, :house_bot, :demo, :real]
-    end
-  end
-
   describe "auctions/0" do
     test "lists closed auctions with their final price, bids and bidders" do
       alice = user_fixture()

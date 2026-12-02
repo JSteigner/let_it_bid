@@ -1,7 +1,7 @@
 defmodule LetItBid.Auctions.AuctionTest do
   use LetItBid.DataCase, async: true
 
-  alias LetItBid.Auctions.Auction
+  alias LetItBid.Auctions.{Auction, Condition}
 
   @now ~U[2026-11-17 12:00:00.000000Z]
 
@@ -28,6 +28,15 @@ defmodule LetItBid.Auctions.AuctionTest do
       changeset = Auction.create_changeset(%Auction{}, valid_attrs(condition: "like_new"), @now)
 
       assert %{condition: ["is invalid"]} = errors_on(changeset)
+    end
+
+    test "accepts every condition" do
+      accepted =
+        Enum.filter(Condition.values(), fn condition ->
+          Auction.create_changeset(%Auction{}, valid_attrs(condition: condition), @now).valid?
+        end)
+
+      assert accepted == Condition.values()
     end
 
     test "requires positive prices" do
@@ -69,18 +78,6 @@ defmodule LetItBid.Auctions.AuctionTest do
       refute Map.has_key?(changeset.changes, :seller_id)
       refute Map.has_key?(changeset.changes, :status)
       refute Map.has_key?(changeset.changes, :winning_bid_id)
-    end
-  end
-
-  describe "condition_options/0" do
-    test "lists the toy conditions as {label, value}, best first" do
-      assert Auction.condition_options() == [
-               {"Mint in box", :mint_in_box},
-               {"New in box", :new_in_box},
-               {"Opened (complete)", :opened_complete},
-               {"Loose", :loose},
-               {"Damaged box", :damaged_box}
-             ]
     end
   end
 

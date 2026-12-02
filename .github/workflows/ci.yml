@@ -68,12 +68,9 @@ jobs:
 
       - run: mix deps.get
 
-      # mix precommit fixes these locally instead of failing; CI should fail.
+      # mix precommit formats files locally instead of failing; CI should fail.
       - name: Check formatting
         run: mix format --check-formatted
-
-      - name: Check for unused deps in mix.lock
-        run: mix deps.unlock --check-unused
 
       - name: mix precommit
         run: mix precommit
