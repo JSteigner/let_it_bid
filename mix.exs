@@ -125,6 +125,9 @@ defmodule LetItBid.MixProject do
       ],
       precommit: [
         "compile --warnings-as-errors",
+        # No compile-time dependency on a module that has dependencies of its
+        # own, so one edit can't recompile a chain of files (cycles included).
+        "xref graph --label compile-connected --fail-above 0",
         "deps.unlock --unused",
         # Fails on retired Hex packages and ones with security advisories.
         # Run through cmd: hex.audit lives in the Hex archive, which an alias

@@ -7,7 +7,7 @@ Postgres 18 on port 5432 by default: a local install (Postgres.app here) or `doc
 
 ## Commands
 - Test: `mix test` (single test: `mix test test/path_test.exs:42`; rerun failures: `mix test --failed`)
-- Before finishing any task: `mix precommit` (compile with warnings as errors, unlock unused deps, `hex.audit` for retired or vulnerable packages, format, `credo --strict`, `dialyzer`, then tests with a 95% minimum coverage via `mix coveralls`). Check its exit code (`mix precommit; echo $?`), not just the last lines: a failing test doesn't stop the run.
+- Before finishing any task: `mix precommit` (compile with warnings as errors, `xref` for compile-time dependencies, unlock unused deps, `hex.audit` for retired or vulnerable packages, format, `credo --strict`, `dialyzer`, then tests with a 95% minimum coverage via `mix coveralls`). Check its exit code (`mix precommit; echo $?`), not just the last lines: a failing test doesn't stop the run.
 - Coverage report: `mix coveralls.html` (writes `cover/excoveralls.html`)
 - Docs: `mix docs` (writes `doc/index.html`)
 
@@ -81,6 +81,8 @@ Postgres 18 on port 5432 by default: a local install (Postgres.app here) or `doc
 - All writes go through changesets; use `Ecto.Multi` or `Repo.transact/1` for multi-step writes.
 - Preload associations in the context, never in templates. No Repo calls inside `Enum.map` (N+1).
 - `Req` for HTTP (already a dep).
+- No compile-time dependency on a module that has dependencies of its own (`mix precommit` runs `mix xref graph --label compile-connected --fail-above 0`). Module attributes, guards and `Ecto.Enum` `values:` run at compile time. When they need another module's values, read them from a small module with no dependencies (`Auctions.Condition`, `Reports.Kind`), not from a schema or context. Otherwise call the function at runtime, in the function body.
+- No `defdelegate ... as:`. If the names differ, write a plain function that calls the other one.
 
 ## Elixir style
 
