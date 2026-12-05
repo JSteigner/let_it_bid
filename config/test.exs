@@ -49,6 +49,10 @@ config :let_it_bid, LetItBid.Demo,
   cleanup_interval_ms: :timer.hours(1),
   max_age_ms: :timer.hours(24)
 
+# Metabase calls go to the Req.Test stub each test sets up
+config :let_it_bid, LetItBid.Reports.Metabase,
+  req_options: [plug: {Req.Test, LetItBid.Reports.Metabase}]
+
 # Disable swoosh api client as it is only required for production adapters
 config :swoosh, :api_client, false
 

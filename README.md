@@ -4,7 +4,7 @@ A live auction house for collectible toys, built with Elixir, Phoenix LiveView, 
 
 Every open auction runs as its own supervised process. Bids are applied one at a time, everyone watching sees them instantly, and when an auction process crashes it comes back exactly where it was, because Postgres, not the process, holds the truth. The name is a nod to Erlang's "let it crash" and The Beatles "Let it Be".
 
-> **Status: work in progress.** The auction engine and the main pages are done and tested: a live auction list, a page to sell an item, an auction room where you bid, watch the price move and crash the auction's process, a "try it as a demo user" button, and house auctions with house bidders that keep the demo lively. Every change to an auction is also recorded as an event. A reporting layer on top of those events (SQL views and Metabase dashboards) is next.
+> **Status:** done and tested so far: the auction engine, a live auction list, a page to sell an item, an auction room where you bid, watch the price move and crash the auction's process, a "try it as a demo user" button, and house auctions with house bidders that keep the demo lively. Every change to an auction is also recorded as an event, and a reporting layer on top of those events (SQL views, a `/reports` page and a Metabase dashboard) turns them into sales, bidding and reliability numbers. Next: deploying the app to Fly.io.
 
 **Stack:** Elixir 1.20 · OTP 29 · Phoenix 1.8 · LiveView 1.2 · Postgres 18
 
@@ -20,6 +20,7 @@ Every open auction runs as its own supervised process. Bids are applied one at a
 - **Real-time updates over PubSub.** Servers broadcast only when something changes: a bid, an extension, a close, a restart. Each event goes to the auction's own topic and to an all-auctions topic, so the home page updates every row live without polling.
 - **The auction room.** The price, the high bidder, a countdown that runs in the browser, the bid history, and a live count of who's watching (Phoenix Presence). Bids are entered in dollars, prefilled with the minimum, or placed with a one-click "Bid $X" button. When the auction closes, the room shows who won, and the bidders in the room are told whether they won or lost.
 - **An event log for reporting.** Every bid, anti-snipe extension, close and server start is written to an `auction_events` table, in the same transaction as the change it records.
+- **Reporting from SQL views.** Every number comes from views in a `reporting` schema: on the app's `/reports` page, and on a Metabase dashboard that a mix task sets up through Metabase's API, connected as a read-only user that can see the views and nothing else.
 - **A demo that looks after itself.** "Try it as a demo user" logs you in with a fresh account, no email needed. A supervised keeper process keeps four house auctions open, relists one whenever it closes, and deletes demo users and old demo auctions after a day. Three house bidders (shown as bots) counter-bid demo users a few seconds after they bid, so the price climbs while you watch.
 
 ## Screenshots
@@ -115,6 +116,52 @@ The LiveViews stay thin: the room asks the context for everything it shows (`fet
 **Demo data cleans itself up without touching real users.** Once a day has passed, the keeper deletes demo users and old house auctions. A real user's account and auctions are never deleted. When a deleted demo user had bid on someone else's auction, their bids move to a placeholder "former demo user" account, so that auction keeps its bid history and its winner.
 
 **Single node by design.** The `Registry` is local to one node. Running several nodes would mean a distributed registry such as [Horde](https://hex.pm/packages/horde) or [`:syn`](https://hex.pm/packages/syn) plus libcluster, so each auction still has exactly one server across the cluster. That's out of scope for this project.
+
+## Reporting
+
+![The Metabase dashboard: auctions closed, sell-through and GMV tiles, then weekly GMV, sell-through and price-lift charts, last-minute bids and extensions, server restarts per day, bids by bidder kind and a top bidders table](docs/screenshots/metabase.png)
+
+**One source for every number.** A migration creates a `reporting` schema of SQL views over the auctions, bids and `auction_events` tables: `auctions` (one row per closed auction), `weekly_sales`, `bidders`, `server_starts_daily` and `users`. The `/reports` page and the Metabase dashboard both read these views, so they always agree. Reconciliation tests check each view against the raw tables, for example that weekly GMV adds up to the winning bids summed straight from `bids`.
+
+**What the numbers mean:**
+
+- Only closed auctions count. Weeks and days are in UTC, and a week starts on Monday.
+- **Sold** means closed with a winning bid. **Sell-through** is sold ÷ closed.
+- **GMV** (gross merchandise value) is the sum of the winning bids. **Price lift** is the final price ÷ the starting price, for sold auctions.
+- A **last-minute bid** is one placed within 60 seconds of the auction's final end time. **Extensions** count the anti-snipe `extended` events.
+- **Restarts** are server starts beyond each auction's first. They count crashes and app reboots alike, since the events can't tell the two apart.
+- **Bidder kinds:** `house_bot` for the three house bidders, `demo` for demo users, and `real` for everyone else.
+- The views show display names, never email addresses.
+
+**Seeded history.** The demo keeper deletes old house auctions after a day, so on its own the app has little history to report on. `mix reports.seed_history` adds about 90 days of closed auctions, with bids and events, sold by an archive seller that the cleanup never touches. It's seeded, so every run produces the same data, and it does nothing if the history is already there.
+
+**The Metabase dashboard.** Each chart is a SQL file in `priv/reports/metabase/`: a name, a display type and a query over the views. A test runs every one of them as the read-only user, so a chart can't use a column or table that user can't see. `mix reports.setup_metabase` runs Metabase's first-time setup, connects it to Postgres as that user (checking the connection first), creates or updates one card per file, and lays them out on a "LetItBid" dashboard. Everything is found by name, so running it again updates the dashboard instead of duplicating it. Its tests run against a fake Metabase built on `Req.Test`.
+
+Metabase keeps its own settings, account and dashboards in a small database file inside its Docker volume. The data it charts comes from the app's Postgres, through the read-only user.
+
+To run it locally, with the app's Postgres already running:
+
+```bash
+mix reports.seed_history
+```
+
+```bash
+docker compose up -d metabase
+```
+
+Set `REPORTS_READER_PASSWORD` (the read-only user's password), plus `METABASE_ADMIN_EMAIL` and `METABASE_ADMIN_PASSWORD` (the Metabase admin account the task creates), then:
+
+```bash
+mix reports.create_reader
+```
+
+```bash
+mix reports.setup_metabase
+```
+
+The last command prints the dashboard's address, usually [localhost:3000/dashboard/2](http://localhost:3000/dashboard/2) (a fresh Metabase install ships with a sample dashboard as number 1). Passwords come only from environment variables, never the command line, and nothing logs Metabase's request or response bodies, because they carry passwords.
+
+The read-only user can read the views and nothing in the `public` schema. If your Postgres trusts local connections (Postgres.app does by default), it won't check that user's password, but the user's permissions still apply.
 
 ## Testing
 
