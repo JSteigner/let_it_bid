@@ -19,6 +19,8 @@ defmodule LetItBid.DataCase do
   alias Ecto.Adapters.SQL.Sandbox
   alias Ecto.Changeset
 
+  alias LetItBid.Repo
+
   using do
     quote do
       alias LetItBid.Repo
@@ -42,7 +44,7 @@ defmodule LetItBid.DataCase do
   """
   @spec setup_sandbox(map()) :: :ok
   def setup_sandbox(tags) do
-    pid = Sandbox.start_owner!(LetItBid.Repo, shared: not tags[:async])
+    pid = Sandbox.start_owner!(Repo, shared: not tags[:async])
     on_exit(fn -> Sandbox.stop_owner(pid) end)
   end
 
@@ -74,5 +76,25 @@ defmodule LetItBid.DataCase do
   def wait_until_idle(pid) do
     :sys.get_state(pid)
     pid
+  end
+
+  @doc """
+  Runs `sql` as the database role `role`, inside a savepoint that's always
+  rolled back, so a refused query doesn't abort the test's transaction and
+  the role switch ends with it. Returns the query's result, or the error
+  from switching role (when the role doesn't exist). `role` must be a test
+  constant: it's written into the statement.
+  """
+  @spec as_role(String.t(), String.t()) :: {:ok, Postgrex.Result.t()} | {:error, Exception.t()}
+  def as_role(role, sql) do
+    {:error, result} =
+      Repo.transact(fn ->
+        case Repo.query(~s(SET LOCAL ROLE "#{role}")) do
+          {:ok, _set} -> {:error, Repo.query(sql)}
+          error -> {:error, error}
+        end
+      end)
+
+    result
   end
 end
