@@ -370,7 +370,7 @@ defmodule LetItBid.Auctions.ServerTest do
 
     test "a restarted server still closes on time with the right winner",
          %{seller: seller, bidder: bidder} do
-      auction = live_auction_fixture(seller, ends_at: in_ms(window_ms() + 500))
+      auction = live_auction_fixture(seller, ends_at: in_ms(window_ms() + 300))
       :ok = Auctions.subscribe(auction.id)
       {:ok, bid} = Auctions.place_bid(bidder, auction.id, 1_000)
 

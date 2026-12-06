@@ -74,6 +74,14 @@ if config_env() == :prod do
 
   config :let_it_bid, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
+  # The demo's house keeper and bidders run when their variable is "true".
+  # Unset counts as "true", so they run by default; any other value turns
+  # them off, e.g. `fly secrets set START_DEMO_KEEPER=false` (which restarts
+  # the app). The `== "true"` makes a boolean: the string "false" is truthy.
+  config :let_it_bid,
+    start_demo_keeper: System.get_env("START_DEMO_KEEPER", "true") == "true",
+    start_demo_bidders: System.get_env("START_DEMO_BIDDERS", "true") == "true"
+
   config :let_it_bid, LetItBidWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
     http: [

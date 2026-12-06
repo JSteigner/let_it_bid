@@ -1,8 +1,9 @@
 defmodule LetItBid.Demo.Keeper do
   @moduledoc """
   Keeps the demo running: fills the house listings at boot, relists when a
-  house auction closes, and cleans up expired demo data every hour (see
-  `LetItBid.Demo`).
+  house auction closes, and cleans up expired demo data when it starts and
+  every hour after (see `LetItBid.Demo`). The cleanup at start matters on a
+  host that stops idle machines, where the app may never stay up an hour.
 
   The application doesn't start it in the test environment
   (`config :let_it_bid, start_demo_keeper: false` in `config/test.exs`), so
@@ -57,6 +58,7 @@ defmodule LetItBid.Demo.Keeper do
     :ok = Auctions.subscribe_all()
     state = %{state | house_id: Demo.house_seller!().id}
     {:ok, _created} = Demo.ensure_listings(state.listings)
+    :ok = clean_up(state)
 
     {:noreply, schedule_cleanup(state)}
   end
@@ -68,13 +70,7 @@ defmodule LetItBid.Demo.Keeper do
   end
 
   def handle_info({:cleanup, ref}, %{cleanup_ref: ref} = state) do
-    cutoff = DateTime.add(DateTime.utc_now(), -state.max_age_ms, :millisecond)
-    {:ok, deleted} = Demo.delete_expired(cutoff)
-
-    Logger.info(
-      "Demo cleanup deleted #{deleted.auctions} auction(s) and #{deleted.users} user(s)"
-    )
-
+    :ok = clean_up(state)
     {:noreply, schedule_cleanup(state)}
   end
 
@@ -83,6 +79,15 @@ defmodule LetItBid.Demo.Keeper do
 
   def handle_info(event, state) when elem(event, 0) in @ignored_events,
     do: {:noreply, state}
+
+  defp clean_up(state) do
+    cutoff = DateTime.add(DateTime.utc_now(), -state.max_age_ms, :millisecond)
+    {:ok, deleted} = Demo.delete_expired(cutoff)
+
+    Logger.info(
+      "Demo cleanup deleted #{deleted.auctions} auction(s) and #{deleted.users} user(s)"
+    )
+  end
 
   defp schedule_cleanup(state) do
     ref = make_ref()

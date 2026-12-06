@@ -82,9 +82,9 @@ defmodule LetItBidWeb.Layouts do
   def flash_group(assigns) do
     ~H"""
     <div id={@id} aria-live="polite">
-      <.flash kind={:info} flash={@flash} />
-      <.flash kind={:success} flash={@flash} />
-      <.flash kind={:error} flash={@flash} />
+      <.flash kind={:info} flash={@flash} dismiss_after_ms={8_000} />
+      <.flash kind={:success} flash={@flash} dismiss_after_ms={8_000} />
+      <.flash kind={:error} flash={@flash} dismiss_after_ms={8_000} />
 
       <.flash
         id="client-error"
@@ -157,11 +157,10 @@ defmodule LetItBidWeb.Layouts do
   end
 
   defp account_links(%{current_scope: nil} = assigns) do
+    assigns = assign(assigns, :email_login, LetItBid.Accounts.email_login?())
+
     ~H"""
-    <.link id="log-in-link" href={~p"/users/log-in"} class="btn btn-ghost btn-sm">Log in</.link>
-    <.link id="register-link" href={~p"/users/register"} class="btn btn-ghost btn-sm">
-      Register
-    </.link>
+    <.visitor_links email_login={@email_login} />
     """
   end
 
@@ -170,15 +169,40 @@ defmodule LetItBidWeb.Layouts do
     <span id="account-name" class="hidden max-w-48 truncate text-sm text-base-content/70 md:inline">
       {account_name(@current_scope.user)}
     </span>
-    <.link id="settings-link" href={~p"/users/settings"} class="btn btn-ghost btn-sm">
-      Settings
-    </.link>
+    <.settings_link user={@current_scope.user} />
     <.link id="log-out-link" href={~p"/users/log-out"} method="delete" class="btn btn-ghost btn-sm">
       Log out
     </.link>
     """
   end
 
-  defp account_name(%{demo: true}), do: "Demo user"
+  # A demo user's email is made up, so there's nothing for them to change.
+  defp settings_link(%{user: %{demo: true}} = assigns), do: ~H""
+
+  defp settings_link(assigns) do
+    ~H"""
+    <.link id="settings-link" href={~p"/users/settings"} class="btn btn-ghost btn-sm">
+      Settings
+    </.link>
+    """
+  end
+
+  # Without email login (production), the demo user is the only way in.
+  defp visitor_links(%{email_login: false} = assigns) do
+    ~H"""
+    <.demo_login_button id="header-demo-login-form" class="btn btn-soft btn-primary btn-sm" />
+    """
+  end
+
+  defp visitor_links(assigns) do
+    ~H"""
+    <.link id="log-in-link" href={~p"/users/log-in"} class="btn btn-ghost btn-sm">Log in</.link>
+    <.link id="register-link" href={~p"/users/register"} class="btn btn-ghost btn-sm">
+      Register
+    </.link>
+    """
+  end
+
+  defp account_name(%{demo: true} = user), do: LetItBid.Demo.display_name(user)
   defp account_name(%{email: email}), do: email
 end

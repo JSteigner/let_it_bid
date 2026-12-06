@@ -3,6 +3,9 @@ defmodule LetItBidWeb.LayoutsTest do
 
   import Phoenix.Component
 
+  alias LetItBid.Accounts
+  alias LetItBid.Accounts.Scope
+
   describe "app/1" do
     test "links the LetItBid name to the home page" do
       assert [link] = find(render_app(), ~s|header a#site-home[href="/"]|)
@@ -36,17 +39,29 @@ defmodule LetItBidWeb.LayoutsTest do
       assert find(html, "#log-in-link") == []
     end
 
-    test "calls a demo user 'Demo user' instead of showing their made-up email" do
-      {:ok, user} = LetItBid.Accounts.create_demo_user()
+    test "shows a demo user's fun name instead of their made-up email" do
+      {:ok, user} = Accounts.create_demo_user()
 
       html =
         user
-        |> LetItBid.Accounts.Scope.for_user()
+        |> Scope.for_user()
         |> render_app()
 
       assert [name] = find(html, "header #account-name")
-      assert LazyHTML.text(name) =~ "Demo user"
+      assert LazyHTML.text(name) =~ "#{user.demo_name} (demo)"
       refute LazyHTML.text(name) =~ user.email
+    end
+
+    test "gives a demo user log out but no settings, since their email is made up" do
+      {:ok, user} = Accounts.create_demo_user()
+
+      html =
+        user
+        |> Scope.for_user()
+        |> render_app()
+
+      assert [_] = find(html, "header a#log-out-link")
+      assert find(html, "#settings-link") == []
     end
 
     test "has no Phoenix starter links or logo" do
@@ -54,6 +69,25 @@ defmodule LetItBidWeb.LayoutsTest do
 
       assert find(html, ~s|a[href*="phoenix"]|) == []
       assert find(html, ~s|img[src*="logo.svg"]|) == []
+    end
+  end
+
+  describe "flash_group/1" do
+    test "closes info, success and error flashes after 8 seconds" do
+      assigns = %{flash: %{"info" => "Saved", "success" => "Done", "error" => "Oops"}}
+      html = rendered_to_string(~H|<LetItBidWeb.Layouts.flash_group flash={@flash} />|)
+
+      for id <- ~w[flash-info flash-success flash-error] do
+        assert [_] = find(html, ~s|##{id}[phx-hook="AutoDismiss"][data-dismiss-after="8000"]|)
+      end
+    end
+
+    test "keeps the connection banners up until the app reconnects" do
+      assigns = %{}
+      html = rendered_to_string(~H|<LetItBidWeb.Layouts.flash_group flash={%{}} />|)
+
+      assert [_, _] = find(html, "#client-error, #server-error")
+      assert find(html, "#client-error[phx-hook], #server-error[phx-hook]") == []
     end
   end
 

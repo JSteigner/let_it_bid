@@ -31,13 +31,19 @@ config :let_it_bid, LetItBid.Auctions,
 
 # House auctions kept open by LetItBid.Demo.Keeper, demo cleanup, and the
 # house bidders (LetItBid.Demo.Bidders) that counter-bid demo users up to
-# max_price_multiple times the starting price.
+# max_price_multiple times the starting price. bidder_delay_ms is how long a
+# bidder waits, by time left: {more than this many ms left, wait range}.
+# Longer waits near the end make it easier for demo users to win.
 config :let_it_bid, LetItBid.Demo,
   listings: 4,
   duration_ms: 180_000..600_000,
   cleanup_interval_ms: :timer.hours(1),
   max_age_ms: :timer.hours(24),
-  bidder_delay_ms: 2_000..6_000,
+  bidder_delay_ms: [
+    {60_000, 2_000..6_000},
+    {30_000, 4_000..10_000},
+    {0, 8_000..15_000}
+  ],
   max_price_multiple: 3
 
 # How long the auction room shows the "server restarted" banner.

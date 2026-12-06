@@ -17,6 +17,7 @@ defmodule LetItBid.Accounts.User do
           confirmed_at: DateTime.t() | nil,
           authenticated_at: DateTime.t() | nil,
           demo: boolean(),
+          demo_name: String.t() | nil,
           inserted_at: DateTime.t() | nil,
           updated_at: DateTime.t() | nil
         }
@@ -28,6 +29,8 @@ defmodule LetItBid.Accounts.User do
     field :confirmed_at, :utc_datetime
     field :authenticated_at, :utc_datetime, virtual: true
     field :demo, :boolean, default: false
+    # Set by Accounts.create_demo_user/0, never cast from user input.
+    field :demo_name, :string
 
     timestamps(type: :utc_datetime)
   end

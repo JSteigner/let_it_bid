@@ -27,16 +27,21 @@ config :let_it_bid, LetItBidWeb.Endpoint,
 # In test we don't send emails
 config :let_it_bid, LetItBid.Mailer, adapter: Swoosh.Adapters.Test
 
+# The test adapter "delivers" mail, so email sign-up and log-in stay on
+config :let_it_bid, email_login: true
+
 # Tests start auction servers themselves; Rehydrator.run/0 is tested directly
 config :let_it_bid, start_rehydrator: false
 
-# Short anti-snipe timing so auction tests finish in under a second or two
+# Short anti-snipe timing so auction tests finish quickly. The extension
+# must be longer than window + 300 ms, so the "outside the window" test
+# would see a wrong extension move the end later.
 config :let_it_bid, LetItBid.Auctions,
   anti_snipe_window_ms: 500,
-  anti_snipe_extension_ms: 1_000
+  anti_snipe_extension_ms: 900
 
 # A short restart banner, so the auto-hide test doesn't wait 8 seconds
-config :let_it_bid, LetItBidWeb.AuctionLive.Show, restart_banner_ms: 500
+config :let_it_bid, LetItBidWeb.AuctionLive.Show, restart_banner_ms: 100
 
 # Tests start the demo keeper and house bidders themselves; durations are
 # short and fixed-range

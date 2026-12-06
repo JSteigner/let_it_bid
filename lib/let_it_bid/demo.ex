@@ -78,19 +78,43 @@ defmodule LetItBid.Demo do
   def house_bidder_emails, do: @house_bidder_emails
 
   @doc """
+  The name shown for a user wherever names appear (bid history, the high
+  bidder, the header), never their email:
+
+    * the house seller is "LetItBid House"
+    * house bidders are their email's local part, marked "(bot)"
+    * demo users are their fun name, marked "(demo)"
+    * the placeholder for deleted demo users is "Former demo user"
+    * demo users created before fun names existed are "Demo user"
+    * everyone else is their email's local part
+  """
+  @spec display_name(User.t()) :: String.t()
+  def display_name(%User{email: @house_email}), do: "LetItBid House"
+  def display_name(%User{email: @former_demo_email}), do: "Former demo user"
+
+  def display_name(%User{email: email}) when email in @house_bidder_emails,
+    do: "#{local_part(email)} (bot)"
+
+  def display_name(%User{demo: true, demo_name: nil}), do: "Demo user"
+  def display_name(%User{demo: true, demo_name: name}), do: "#{name} (demo)"
+  def display_name(%User{email: email}), do: local_part(email)
+
+  @doc """
   Decides whether a house bidder should outbid the room's top bidder at `now`.
 
-  Returns `{:bid, minimum_cents}` when the auction is a house auction, still
-  open with at least 5 seconds left, its top bid is a demo user's, and the
-  minimum next bid is at most `max_price_multiple` times the starting price;
-  otherwise `:skip`. The cap and the quiet last seconds let a demo user win.
+  Returns `{:bid, minimum_cents}` when the auction is sold by the house or
+  by a demo user (never a registered user, whose prices bots mustn't push
+  up), still open with at least 5 seconds left, its top bid is a demo
+  user's, and the minimum next bid is at most `max_price_multiple` times the
+  starting price; otherwise `:skip`. The cap and the quiet last seconds let a
+  demo user win.
   """
   @spec counter_bid(Auctions.room(), pos_integer(), DateTime.t()) :: {:bid, pos_integer()} | :skip
   def counter_bid(
         %{
           auction: %Auction{
             status: :open,
-            seller: %User{email: @house_email},
+            seller: %User{email: seller_email, demo: demo_seller?},
             starting_price_cents: starting_price_cents,
             ends_at: ends_at
           },
@@ -100,13 +124,36 @@ defmodule LetItBid.Demo do
         max_price_multiple,
         now
       )
-      when minimum_cents <= starting_price_cents * max_price_multiple do
+      when (seller_email == @house_email or demo_seller? == true) and
+             minimum_cents <= starting_price_cents * max_price_multiple do
     if DateTime.diff(ends_at, now, :millisecond) >= @bidders_quiet_ms,
       do: {:bid, minimum_cents},
       else: :skip
   end
 
   def counter_bid(_room, _max_price_multiple, _now), do: :skip
+
+  @doc """
+  How long a house bidder waits before deciding to counter-bid, given the
+  auction's `ends_at` and `now`: the delay range of the first tier whose
+  threshold the time left is over. `tiers` is
+  `config :let_it_bid, LetItBid.Demo, bidder_delay_ms:`, a list of
+  `{threshold_ms, delay_range_ms}` from the most time left to the least,
+  ending with a `0` threshold. Past the end, the last tier applies.
+
+  Waits grow as the end nears, so more counter-bids land in the quiet last
+  seconds (see `counter_bid/3`) and are skipped, which lets a demo user win.
+  """
+  @spec counter_bid_delay([{non_neg_integer(), Range.t()}], DateTime.t(), DateTime.t()) ::
+          Range.t()
+  def counter_bid_delay(tiers, ends_at, now) do
+    time_left_ms = DateTime.diff(ends_at, now, :millisecond)
+    {_threshold_ms, last_range} = List.last(tiers)
+
+    Enum.find_value(tiers, last_range, fn {threshold_ms, range} ->
+      if time_left_ms > threshold_ms, do: range
+    end)
+  end
 
   @doc """
   Creates house auctions until `target` are open. Returns the new ones.
@@ -228,5 +275,11 @@ defmodule LetItBid.Demo do
     %User{demo: demo?, confirmed_at: DateTime.utc_now(:second)}
     |> User.email_changeset(%{email: email})
     |> Repo.insert!()
+  end
+
+  defp local_part(email) do
+    email
+    |> String.split("@")
+    |> hd()
   end
 end

@@ -22,6 +22,18 @@ defmodule LetItBidWeb.UserLive.SettingsTest do
       assert %{"error" => "You must log in to access this page."} = flash
     end
 
+    test "redirects a demo user to the auction list", %{conn: conn} do
+      {:ok, demo} = Accounts.create_demo_user()
+
+      result =
+        conn
+        |> log_in_user(demo)
+        |> live(~p"/users/settings")
+
+      assert {:error, {:redirect, %{to: "/", flash: flash}}} = result
+      assert flash["info"] =~ "Demo users"
+    end
+
     test "redirects if user is not in sudo mode", %{conn: conn} do
       {:ok, conn} =
         conn

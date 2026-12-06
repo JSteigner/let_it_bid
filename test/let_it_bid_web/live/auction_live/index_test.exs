@@ -36,7 +36,12 @@ defmodule LetItBidWeb.AuctionLive.IndexTest do
 
       assert has_element?(lv, "#auctions-#{auction.id}", "by maria.s")
       refute has_element?(lv, "#auctions-#{auction.id}", "example.com")
-      assert has_element?(lv, "#auctions-#{demo_auction.id}", "by Demo user")
+
+      assert has_element?(
+               lv,
+               "#auctions-#{demo_auction.id}",
+               "by #{demo_seller.demo_name} (demo)"
+             )
     end
 
     test "links each auction to its room", %{conn: conn} do

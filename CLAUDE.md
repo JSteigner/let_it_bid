@@ -24,6 +24,7 @@ Postgres 18 on port 5432 by default: a local install (Postgres.app here) or `doc
 2. **Green:** write the least code that makes it pass.
 3. **Refactor:** clean up with the tests green, then run `mix precommit`.
 - Every public function has a test, in a test file. No doctests, and no `iex>` examples in `@doc`s.
+  - Exception: a function that only hands off to Ecto, Elixir or OTP with no logic of its own needs no test, since the test would only exercise the library (e.g. `Release.migrate/0`, which every deploy runs anyway, and `Release.rollback/2`). It still needs a `@doc` and `@spec`.
 - Every bug fix starts with a failing regression test.
 - A test that passes on its first run (e.g. one that pins down existing behavior) hasn't shown it can fail. Break the code it covers on purpose (flip a comparison, drop a call), watch the test fail on its assertion, then restore the code.
 - Test behavior through the public API (context functions, LiveView events), not private functions or process internals.

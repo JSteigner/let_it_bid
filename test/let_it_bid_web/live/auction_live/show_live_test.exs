@@ -149,7 +149,7 @@ defmodule LetItBidWeb.AuctionLive.ShowLiveTest do
     assert_receive {:server_started, ^auction_id}
     assert has_element?(lv, "#restart-banner")
 
-    # restart_banner_ms is 500 in config/test.exs.
+    # restart_banner_ms is 100 in config/test.exs.
     assert_receive {:trace, _pid, :receive, {:hide_restart_banner, _ref}}, 2_000
     refute has_element?(lv, "#restart-banner")
   end

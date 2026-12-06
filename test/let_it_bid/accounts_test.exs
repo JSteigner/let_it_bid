@@ -4,7 +4,7 @@ defmodule LetItBid.AccountsTest do
   alias Ecto.Changeset
 
   alias LetItBid.Accounts
-  alias LetItBid.Accounts.{User, UserToken}
+  alias LetItBid.Accounts.{DemoNames, User, UserToken}
 
   describe "get_user_by_email/1" do
     test "does not return the user if the email does not exist" do
@@ -64,6 +64,17 @@ defmodule LetItBid.AccountsTest do
 
       refute first.email == second.email
     end
+
+    test "saves a fun name, a color and an animal" do
+      {:ok, user} = Accounts.create_demo_user()
+
+      names =
+        for color <- DemoNames.colors(), animal <- DemoNames.animals(), do: "#{color} #{animal}"
+
+      saved = Repo.get!(User, user.id)
+
+      assert saved.demo_name in names
+    end
   end
 
   describe "register_user/1" do
@@ -102,6 +113,19 @@ defmodule LetItBid.AccountsTest do
       assert is_nil(user.hashed_password)
       assert is_nil(user.confirmed_at)
       assert is_nil(user.password)
+    end
+  end
+
+  describe "email_login?/0" do
+    test "is off unless the config turns it on" do
+      original = Application.fetch_env(:let_it_bid, :email_login)
+      on_exit(fn -> restore_env(:email_login, original) end)
+
+      Application.delete_env(:let_it_bid, :email_login)
+      refute Accounts.email_login?()
+
+      Application.put_env(:let_it_bid, :email_login, true)
+      assert Accounts.email_login?()
     end
   end
 
@@ -461,4 +485,7 @@ defmodule LetItBid.AccountsTest do
       refute inspect(%User{password: "123456"}) =~ "password: \"123456\""
     end
   end
+
+  defp restore_env(key, {:ok, value}), do: Application.put_env(:let_it_bid, key, value)
+  defp restore_env(key, :error), do: Application.delete_env(:let_it_bid, key)
 end

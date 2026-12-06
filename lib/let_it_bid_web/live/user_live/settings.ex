@@ -1,7 +1,8 @@
 defmodule LetItBidWeb.UserLive.Settings do
   @moduledoc """
   Account settings: change email (confirmed by link) and password.
-  Requires a recent login (sudo mode). The markup is in `settings.html.heex`.
+  Requires a recent login (sudo mode). Demo users are sent back to the
+  auction list. The markup is in `settings.html.heex`.
   """
 
   use LetItBidWeb, :live_view
@@ -13,6 +14,15 @@ defmodule LetItBidWeb.UserLive.Settings do
   on_mount {LetItBidWeb.UserAuth, :require_sudo_mode}
 
   @impl true
+  # A demo user's email is made up and they have no password, so there's
+  # nothing to change, and a change-email link would go nowhere.
+  def mount(_params, _session, %{assigns: %{current_scope: %{user: %{demo: true}}}} = socket) do
+    {:ok,
+     socket
+     |> put_flash(:info, "Demo users have no account settings to change.")
+     |> redirect(to: ~p"/")}
+  end
+
   def mount(%{"token" => token}, _session, socket) do
     socket =
       case Accounts.update_user_email(socket.assigns.current_scope.user, token) do

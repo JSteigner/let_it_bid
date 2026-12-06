@@ -75,6 +75,39 @@ defmodule LetItBid.DemoTest do
     end
   end
 
+  describe "display_name/1" do
+    test "names the house seller" do
+      assert Demo.display_name(%User{email: Demo.house_email()}) == "LetItBid House"
+    end
+
+    test "marks house bidders as bots" do
+      assert Demo.display_name(%User{email: "vinyl.vault@letitbid.invalid"}) ==
+               "vinyl.vault (bot)"
+    end
+
+    test "shows a demo user's fun name, marked as a demo" do
+      user = %User{email: "demo-ab12@demo.letitbid.invalid", demo: true, demo_name: "Teal Otter"}
+
+      assert Demo.display_name(user) == "Teal Otter (demo)"
+    end
+
+    test "names the placeholder for deleted demo users" do
+      user = %User{email: "former-demo@letitbid.invalid", demo: true}
+
+      assert Demo.display_name(user) == "Former demo user"
+    end
+
+    test "falls back to Demo user for a demo user with no fun name" do
+      user = %User{email: "demo-ab12@demo.letitbid.invalid", demo: true}
+
+      assert Demo.display_name(user) == "Demo user"
+    end
+
+    test "shows anyone else's email local part" do
+      assert Demo.display_name(%User{email: "jane@example.com"}) == "jane"
+    end
+  end
+
   describe "counter_bid/3" do
     setup do
       %{now: DateTime.utc_now()}
@@ -108,8 +141,16 @@ defmodule LetItBid.DemoTest do
       assert Demo.counter_bid(room(status: :closed), 3, now) == :skip
     end
 
-    test "skips an auction the house isn't selling", %{now: now} do
-      assert Demo.counter_bid(room(seller_email: "someone@example.com"), 3, now) == :skip
+    test "bids on a demo user's auction", %{now: now} do
+      seller = %User{email: "demo-ab12@demo.letitbid.invalid", demo: true}
+
+      assert Demo.counter_bid(room(seller: seller), 3, now) == {:bid, 1_100}
+    end
+
+    test "skips a registered user's auction", %{now: now} do
+      seller = %User{email: "someone@example.com", demo: false}
+
+      assert Demo.counter_bid(room(seller: seller), 3, now) == :skip
     end
 
     test "skips when the top bidder isn't a demo user", %{now: now} do
@@ -120,6 +161,44 @@ defmodule LetItBid.DemoTest do
 
     test "skips an auction with no bids", %{now: now} do
       assert Demo.counter_bid(room(top_bid: nil), 3, now) == :skip
+    end
+  end
+
+  describe "counter_bid_delay/3" do
+    setup do
+      tiers = [{60_000, 2_000..6_000}, {30_000, 4_000..10_000}, {0, 8_000..15_000}]
+
+      %{tiers: tiers, now: ~U[2026-12-05 12:00:00.000000Z]}
+    end
+
+    test "waits 2-6 seconds with more than a minute left", %{tiers: tiers, now: now} do
+      ends_at = DateTime.add(now, 60_001, :millisecond)
+
+      assert Demo.counter_bid_delay(tiers, ends_at, now) == 2_000..6_000
+    end
+
+    test "waits 4-10 seconds with exactly a minute left", %{tiers: tiers, now: now} do
+      ends_at = DateTime.add(now, 60_000, :millisecond)
+
+      assert Demo.counter_bid_delay(tiers, ends_at, now) == 4_000..10_000
+    end
+
+    test "waits 4-10 seconds with just over 30 seconds left", %{tiers: tiers, now: now} do
+      ends_at = DateTime.add(now, 30_001, :millisecond)
+
+      assert Demo.counter_bid_delay(tiers, ends_at, now) == 4_000..10_000
+    end
+
+    test "waits 8-15 seconds with exactly 30 seconds left", %{tiers: tiers, now: now} do
+      ends_at = DateTime.add(now, 30_000, :millisecond)
+
+      assert Demo.counter_bid_delay(tiers, ends_at, now) == 8_000..15_000
+    end
+
+    test "uses the last tier once the auction has ended", %{tiers: tiers, now: now} do
+      ends_at = DateTime.add(now, -1_000, :millisecond)
+
+      assert Demo.counter_bid_delay(tiers, ends_at, now) == 8_000..15_000
     end
   end
 
@@ -217,7 +296,7 @@ defmodule LetItBid.DemoTest do
 
     auction = %Auction{
       status: Keyword.get(overrides, :status, :open),
-      seller: %User{email: Keyword.get(overrides, :seller_email, Demo.house_email())},
+      seller: Keyword.get(overrides, :seller, %User{email: Demo.house_email()}),
       starting_price_cents: 1_000,
       ends_at: Keyword.get(overrides, :ends_at, in_an_hour)
     }
