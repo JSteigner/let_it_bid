@@ -203,6 +203,6 @@ defmodule LetItBidWeb.Layouts do
     """
   end
 
-  defp account_name(%{demo: true}), do: "Demo user"
+  defp account_name(%{demo: true} = user), do: LetItBid.Demo.display_name(user)
   defp account_name(%{email: email}), do: email
 end

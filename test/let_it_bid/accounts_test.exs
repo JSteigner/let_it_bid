@@ -4,7 +4,7 @@ defmodule LetItBid.AccountsTest do
   alias Ecto.Changeset
 
   alias LetItBid.Accounts
-  alias LetItBid.Accounts.{User, UserToken}
+  alias LetItBid.Accounts.{DemoNames, User, UserToken}
 
   describe "get_user_by_email/1" do
     test "does not return the user if the email does not exist" do
@@ -63,6 +63,17 @@ defmodule LetItBid.AccountsTest do
       {:ok, second} = Accounts.create_demo_user()
 
       refute first.email == second.email
+    end
+
+    test "saves a fun name, a color and an animal" do
+      {:ok, user} = Accounts.create_demo_user()
+
+      names =
+        for color <- DemoNames.colors(), animal <- DemoNames.animals(), do: "#{color} #{animal}"
+
+      saved = Repo.get!(User, user.id)
+
+      assert saved.demo_name in names
     end
   end
 

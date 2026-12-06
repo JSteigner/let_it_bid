@@ -34,7 +34,7 @@ defmodule LetItBidWeb.AuctionComponents do
         >
           {@auction.title}
         </.link>
-        <p class="text-sm text-base-content/60">by {user_name(@auction.seller)}</p>
+        <p class="text-sm text-base-content/60">by {Demo.display_name(@auction.seller)}</p>
         <p
           :if={@auction.condition}
           id={"#{@id}-condition"}
@@ -66,7 +66,7 @@ defmodule LetItBidWeb.AuctionComponents do
     <div class="space-y-3">
       <h1 id="auction-title" class="text-2xl font-bold tracking-tight">{@auction.title}</h1>
       <div class="flex flex-wrap items-center gap-2 text-sm text-base-content/70">
-        <span id="auction-seller">by {user_name(@auction.seller)}</span>
+        <span id="auction-seller">by {Demo.display_name(@auction.seller)}</span>
         <span
           :if={@auction.condition}
           id="auction-condition"
@@ -83,7 +83,7 @@ defmodule LetItBidWeb.AuctionComponents do
           </p>
           <p class="text-sm text-base-content/60">{price_label(@auction)}</p>
           <p :if={@top_bid} id="auction-high-bidder" class="mt-1 text-sm font-medium">
-            {high_bidder_label(@auction)}: {user_name(@top_bid.bidder)}
+            {high_bidder_label(@auction)}: {Demo.display_name(@top_bid.bidder)}
           </p>
         </div>
         <.clock auction={@auction} />
@@ -103,7 +103,7 @@ defmodule LetItBidWeb.AuctionComponents do
   def bid_row(assigns) do
     ~H"""
     <li id={@id} class="flex items-center justify-between py-2 text-sm">
-      <span>{user_name(@bid.bidder)}</span>
+      <span>{Demo.display_name(@bid.bidder)}</span>
       <span class="font-semibold tabular-nums">{Format.money(@bid.amount_cents)}</span>
     </li>
     """
@@ -125,7 +125,7 @@ defmodule LetItBidWeb.AuctionComponents do
   def auction_result(assigns) do
     ~H"""
     <p id="auction-result" class="text-lg font-semibold">
-      Sold for {Format.money(@top_bid.amount_cents)} to {user_name(@top_bid.bidder)}
+      Sold for {Format.money(@top_bid.amount_cents)} to {Demo.display_name(@top_bid.bidder)}
     </p>
     """
   end
@@ -179,19 +179,4 @@ defmodule LetItBidWeb.AuctionComponents do
 
   defp high_bidder_label(%{status: :closed}), do: "Winner"
   defp high_bidder_label(_auction), do: "High bidder"
-
-  defp user_name(%{email: email} = user) do
-    cond do
-      email == Demo.house_email() -> "LetItBid House"
-      email in Demo.house_bidder_emails() -> "#{local_part(email)} (bot)"
-      user.demo -> "Demo user"
-      true -> local_part(email)
-    end
-  end
-
-  defp local_part(email) do
-    email
-    |> String.split("@")
-    |> hd()
-  end
 end

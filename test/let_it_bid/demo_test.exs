@@ -75,6 +75,39 @@ defmodule LetItBid.DemoTest do
     end
   end
 
+  describe "display_name/1" do
+    test "names the house seller" do
+      assert Demo.display_name(%User{email: Demo.house_email()}) == "LetItBid House"
+    end
+
+    test "marks house bidders as bots" do
+      assert Demo.display_name(%User{email: "vinyl.vault@letitbid.invalid"}) ==
+               "vinyl.vault (bot)"
+    end
+
+    test "shows a demo user's fun name, marked as a demo" do
+      user = %User{email: "demo-ab12@demo.letitbid.invalid", demo: true, demo_name: "Teal Otter"}
+
+      assert Demo.display_name(user) == "Teal Otter (demo)"
+    end
+
+    test "names the placeholder for deleted demo users" do
+      user = %User{email: "former-demo@letitbid.invalid", demo: true}
+
+      assert Demo.display_name(user) == "Former demo user"
+    end
+
+    test "falls back to Demo user for a demo user with no fun name" do
+      user = %User{email: "demo-ab12@demo.letitbid.invalid", demo: true}
+
+      assert Demo.display_name(user) == "Demo user"
+    end
+
+    test "shows anyone else's email local part" do
+      assert Demo.display_name(%User{email: "jane@example.com"}) == "jane"
+    end
+  end
+
   describe "counter_bid/3" do
     setup do
       %{now: DateTime.utc_now()}

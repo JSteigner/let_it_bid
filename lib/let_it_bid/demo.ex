@@ -78,6 +78,28 @@ defmodule LetItBid.Demo do
   def house_bidder_emails, do: @house_bidder_emails
 
   @doc """
+  The name shown for a user wherever names appear (bid history, the high
+  bidder, the header), never their email:
+
+    * the house seller is "LetItBid House"
+    * house bidders are their email's local part, marked "(bot)"
+    * demo users are their fun name, marked "(demo)"
+    * the placeholder for deleted demo users is "Former demo user"
+    * demo users created before fun names existed are "Demo user"
+    * everyone else is their email's local part
+  """
+  @spec display_name(User.t()) :: String.t()
+  def display_name(%User{email: @house_email}), do: "LetItBid House"
+  def display_name(%User{email: @former_demo_email}), do: "Former demo user"
+
+  def display_name(%User{email: email}) when email in @house_bidder_emails,
+    do: "#{local_part(email)} (bot)"
+
+  def display_name(%User{demo: true, demo_name: nil}), do: "Demo user"
+  def display_name(%User{demo: true, demo_name: name}), do: "#{name} (demo)"
+  def display_name(%User{email: email}), do: local_part(email)
+
+  @doc """
   Decides whether a house bidder should outbid the room's top bidder at `now`.
 
   Returns `{:bid, minimum_cents}` when the auction is a house auction, still
@@ -228,5 +250,11 @@ defmodule LetItBid.Demo do
     %User{demo: demo?, confirmed_at: DateTime.utc_now(:second)}
     |> User.email_changeset(%{email: email})
     |> Repo.insert!()
+  end
+
+  defp local_part(email) do
+    email
+    |> String.split("@")
+    |> hd()
   end
 end

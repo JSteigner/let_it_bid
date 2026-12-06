@@ -96,12 +96,15 @@ defmodule LetItBid.ReportsTest do
         |> Enum.map(&{&1.seller_name, &1.seller_kind})
         |> Enum.sort()
 
-      assert names_and_kinds == [
-               {"Demo user", :demo},
-               {"LetItBid House", :house},
-               {"LetItBid House (archive)", :house},
-               {"maria.s", :real}
-             ]
+      expected =
+        Enum.sort([
+          {"#{demo.demo_name} (demo)", :demo},
+          {"LetItBid House", :house},
+          {"LetItBid House (archive)", :house},
+          {"maria.s", :real}
+        ])
+
+      assert names_and_kinds == expected
     end
 
     test "puts each auction in its UTC week, starting Monday, newest close first" do
@@ -171,14 +174,30 @@ defmodule LetItBid.ReportsTest do
     test "names house bots and demo users, never by email" do
       [bot | _others] = Demo.house_bidders!()
       {:ok, demo} = Accounts.create_demo_user()
-      closed_auction([], [{demo, 1_000, 200}, {bot, 1_100, 100}])
+      former = Demo.former_demo_user!()
+      {:ok, nameless} = Accounts.create_demo_user()
+
+      nameless
+      |> Ecto.Changeset.change(demo_name: nil)
+      |> Repo.update!()
+
+      closed_auction([], [{demo, 1_000, 400}, {former, 1_100, 300}, {nameless, 1_200, 200}])
+      closed_auction([], [{bot, 1_000, 100}])
 
       names_and_kinds =
         Reports.bidders()
         |> Enum.map(&{&1.name, &1.kind})
         |> Enum.sort()
 
-      assert names_and_kinds == [{"Demo user", :demo}, {"vinyl.vault (bot)", :house_bot}]
+      expected =
+        Enum.sort([
+          {"#{demo.demo_name} (demo)", :demo},
+          {"Former demo user", :demo},
+          {"Demo user", :demo},
+          {"vinyl.vault (bot)", :house_bot}
+        ])
+
+      assert names_and_kinds == expected
     end
   end
 

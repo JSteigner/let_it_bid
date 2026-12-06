@@ -39,7 +39,7 @@ defmodule LetItBidWeb.LayoutsTest do
       assert find(html, "#log-in-link") == []
     end
 
-    test "calls a demo user 'Demo user' instead of showing their made-up email" do
+    test "shows a demo user's fun name instead of their made-up email" do
       {:ok, user} = Accounts.create_demo_user()
 
       html =
@@ -48,7 +48,7 @@ defmodule LetItBidWeb.LayoutsTest do
         |> render_app()
 
       assert [name] = find(html, "header #account-name")
-      assert LazyHTML.text(name) =~ "Demo user"
+      assert LazyHTML.text(name) =~ "#{user.demo_name} (demo)"
       refute LazyHTML.text(name) =~ user.email
     end
 

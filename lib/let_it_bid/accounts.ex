@@ -8,7 +8,7 @@ defmodule LetItBid.Accounts do
   alias Ecto.Changeset
   alias Swoosh.Email
 
-  alias LetItBid.Accounts.{User, UserNotifier, UserToken}
+  alias LetItBid.Accounts.{DemoNames, User, UserNotifier, UserToken}
   alias LetItBid.Repo
 
   ## Database getters
@@ -90,7 +90,9 @@ defmodule LetItBid.Accounts do
   @doc """
   Creates a confirmed demo user with a random, undeliverable email
   (`@demo.letitbid.invalid`), so a visitor can try the app without
-  waiting for a magic-link email. Demo users are cleaned up after a day.
+  waiting for a magic-link email. Each gets a fun name from
+  `LetItBid.Accounts.DemoNames` ("Teal Otter"), so several demo users can
+  be told apart. Demo users are cleaned up after a day.
   """
   @spec create_demo_user() :: {:ok, User.t()}
   def create_demo_user do
@@ -100,7 +102,7 @@ defmodule LetItBid.Accounts do
       |> Base.encode16(case: :lower)
 
     user =
-      %User{demo: true, confirmed_at: DateTime.utc_now(:second)}
+      %User{demo: true, demo_name: DemoNames.random(), confirmed_at: DateTime.utc_now(:second)}
       |> User.email_changeset(%{email: "demo-#{name}@demo.letitbid.invalid"})
       |> Repo.insert!()
 
