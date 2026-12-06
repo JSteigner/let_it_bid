@@ -13,7 +13,7 @@ defmodule LetItBid.AuctionsFixtures do
   alias LetItBid.AccountsFixtures
   alias LetItBid.Auctions
   alias LetItBid.Auctions.{Auction, Bid, Event, Server, ServerSupervisor}
-  alias LetItBid.Repo
+  alias LetItBid.{Clock, FakeClock, Repo}
 
   @spec valid_auction_attributes(map() | keyword()) :: map()
   def valid_auction_attributes(attrs \\ %{}) do
@@ -103,9 +103,24 @@ defmodule LetItBid.AuctionsFixtures do
     auction
   end
 
-  @doc "A time `ms` milliseconds from now, for auctions that end during a test."
+  @doc """
+  A time `ms` milliseconds from now on `LetItBid.Clock`, for auctions that
+  end during a test.
+  """
   @spec in_ms(integer()) :: DateTime.t()
-  def in_ms(ms), do: DateTime.add(DateTime.utc_now(), ms, :millisecond)
+  def in_ms(ms), do: DateTime.add(Clock.now(), ms, :millisecond)
+
+  @doc """
+  Stops time for the rest of the test (see `LetItBid.FakeClock`): auction
+  timers fire only when `advance_clock/1` moves the clock past them. Only
+  for sync tests. Call it before creating the auctions it should cover.
+  """
+  @spec freeze_clock() :: pid()
+  def freeze_clock, do: ExUnit.Callbacks.start_supervised!(FakeClock)
+
+  @doc "Moves a frozen clock forward by `ms`, firing the auction timers that come due."
+  @spec advance_clock(non_neg_integer()) :: :ok
+  def advance_clock(ms), do: FakeClock.advance(ms)
 
   @doc "Whether a server is running for the auction."
   @spec server_running?(integer()) :: boolean()

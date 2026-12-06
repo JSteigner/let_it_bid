@@ -30,6 +30,10 @@ config :let_it_bid, LetItBid.Mailer, adapter: Swoosh.Adapters.Test
 # The test adapter "delivers" mail, so email sign-up and log-in stay on
 config :let_it_bid, email_login: true
 
+# LetItBid.Clock asks the test clock, which uses real time unless a test
+# freezes it (freeze_clock/0 in AuctionsFixtures)
+config :let_it_bid, :clock, LetItBid.FakeClock
+
 # Tests start auction servers themselves; Rehydrator.run/0 is tested directly
 config :let_it_bid, start_rehydrator: false
 
