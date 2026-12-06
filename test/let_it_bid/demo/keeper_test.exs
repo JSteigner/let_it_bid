@@ -66,6 +66,34 @@ defmodule LetItBid.Demo.KeeperTest do
     assert Repo.get(User, new_demo.id)
   end
 
+  test "cleans up expired demo data when it starts, before the first interval" do
+    {:ok, old_demo} = Accounts.create_demo_user()
+
+    two_days_ago =
+      :second
+      |> DateTime.utc_now()
+      |> DateTime.add(-2, :day)
+
+    {1, _} =
+      User
+      |> where(id: ^old_demo.id)
+      |> Repo.update_all(set: [inserted_at: two_days_ago])
+
+    old_house_auction =
+      auction_fixture(
+        seller: Demo.house_seller!(),
+        status: :closed,
+        ends_at: DateTime.add(DateTime.utc_now(), -2, :day)
+      )
+
+    {Keeper, enabled: true, listings: 1, cleanup_interval_ms: :timer.hours(1)}
+    |> start_supervised!()
+    |> wait_until_idle()
+
+    refute Repo.get(User, old_demo.id)
+    refute Repo.get(Auction, old_house_auction.id)
+  end
+
   defp open_house_auctions do
     house_id = Demo.house_seller!().id
 
