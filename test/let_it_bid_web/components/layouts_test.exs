@@ -3,6 +3,9 @@ defmodule LetItBidWeb.LayoutsTest do
 
   import Phoenix.Component
 
+  alias LetItBid.Accounts
+  alias LetItBid.Accounts.Scope
+
   describe "app/1" do
     test "links the LetItBid name to the home page" do
       assert [link] = find(render_app(), ~s|header a#site-home[href="/"]|)
@@ -37,16 +40,28 @@ defmodule LetItBidWeb.LayoutsTest do
     end
 
     test "calls a demo user 'Demo user' instead of showing their made-up email" do
-      {:ok, user} = LetItBid.Accounts.create_demo_user()
+      {:ok, user} = Accounts.create_demo_user()
 
       html =
         user
-        |> LetItBid.Accounts.Scope.for_user()
+        |> Scope.for_user()
         |> render_app()
 
       assert [name] = find(html, "header #account-name")
       assert LazyHTML.text(name) =~ "Demo user"
       refute LazyHTML.text(name) =~ user.email
+    end
+
+    test "gives a demo user log out but no settings, since their email is made up" do
+      {:ok, user} = Accounts.create_demo_user()
+
+      html =
+        user
+        |> Scope.for_user()
+        |> render_app()
+
+      assert [_] = find(html, "header a#log-out-link")
+      assert find(html, "#settings-link") == []
     end
 
     test "has no Phoenix starter links or logo" do

@@ -169,11 +169,20 @@ defmodule LetItBidWeb.Layouts do
     <span id="account-name" class="hidden max-w-48 truncate text-sm text-base-content/70 md:inline">
       {account_name(@current_scope.user)}
     </span>
-    <.link id="settings-link" href={~p"/users/settings"} class="btn btn-ghost btn-sm">
-      Settings
-    </.link>
+    <.settings_link user={@current_scope.user} />
     <.link id="log-out-link" href={~p"/users/log-out"} method="delete" class="btn btn-ghost btn-sm">
       Log out
+    </.link>
+    """
+  end
+
+  # A demo user's email is made up, so there's nothing for them to change.
+  defp settings_link(%{user: %{demo: true}} = assigns), do: ~H""
+
+  defp settings_link(assigns) do
+    ~H"""
+    <.link id="settings-link" href={~p"/users/settings"} class="btn btn-ghost btn-sm">
+      Settings
     </.link>
     """
   end
