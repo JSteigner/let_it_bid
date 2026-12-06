@@ -134,6 +134,28 @@ defmodule LetItBid.Demo do
   def counter_bid(_room, _max_price_multiple, _now), do: :skip
 
   @doc """
+  How long a house bidder waits before deciding to counter-bid, given the
+  auction's `ends_at` and `now`: the delay range of the first tier whose
+  threshold the time left is over. `tiers` is
+  `config :let_it_bid, LetItBid.Demo, bidder_delay_ms:`, a list of
+  `{threshold_ms, delay_range_ms}` from the most time left to the least,
+  ending with a `0` threshold. Past the end, the last tier applies.
+
+  Waits grow as the end nears, so more counter-bids land in the quiet last
+  seconds (see `counter_bid/3`) and are skipped, which lets a demo user win.
+  """
+  @spec counter_bid_delay([{non_neg_integer(), Range.t()}], DateTime.t(), DateTime.t()) ::
+          Range.t()
+  def counter_bid_delay(tiers, ends_at, now) do
+    time_left_ms = DateTime.diff(ends_at, now, :millisecond)
+    {_threshold_ms, last_range} = List.last(tiers)
+
+    Enum.find_value(tiers, last_range, fn {threshold_ms, range} ->
+      if time_left_ms > threshold_ms, do: range
+    end)
+  end
+
+  @doc """
   Creates house auctions until `target` are open. Returns the new ones.
   """
   @spec ensure_listings(pos_integer()) :: {:ok, [Auction.t()]}

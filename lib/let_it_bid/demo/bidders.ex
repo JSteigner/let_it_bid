@@ -1,9 +1,11 @@
 defmodule LetItBid.Demo.Bidders do
   @moduledoc """
-  House bidders that keep the demo lively: when someone bids on a house
-  auction, a house bidder bids the minimum a few seconds later, if
-  `LetItBid.Demo.counter_bid/3` says so (only against demo users, up to a
-  price cap, and never in an auction's last 5 seconds).
+  House bidders that keep the demo lively: when someone bids on an auction
+  sold by the house or a demo user, a house bidder bids the minimum a few
+  seconds later, if `LetItBid.Demo.counter_bid/3` says so (only against demo
+  users, up to a price cap, and never in an auction's last 5 seconds). The
+  wait grows as the end nears (`LetItBid.Demo.counter_bid_delay/3`), so
+  late counter-bids often fall in those last seconds and demo users win more.
 
   Its bids are ordinary bids: they go through the auction server, the rules
   and the events table like anyone else's.
@@ -28,7 +30,8 @@ defmodule LetItBid.Demo.Bidders do
   Starts the bidders, or returns `:ignore` when they're turned off.
 
   Options (each defaults to `config :let_it_bid, LetItBid.Demo`):
-  `:enabled`, `:bidder_delay_ms` (a range), `:max_price_multiple`.
+  `:enabled`, `:bidder_delay_ms` (delay tiers by time left, see
+  `LetItBid.Demo.counter_bid_delay/3`), `:max_price_multiple`.
   """
   @spec start_link(keyword()) :: GenServer.on_start() | :ignore
   def start_link(opts) do
@@ -44,7 +47,7 @@ defmodule LetItBid.Demo.Bidders do
     config = Application.fetch_env!(:let_it_bid, Demo)
 
     state = %{
-      delay_ms: Keyword.get(opts, :bidder_delay_ms, config[:bidder_delay_ms]),
+      delay_tiers: Keyword.get(opts, :bidder_delay_ms, config[:bidder_delay_ms]),
       max_price_multiple: Keyword.get(opts, :max_price_multiple, config[:max_price_multiple]),
       bidders: [],
       bidder_ids: MapSet.new(),
@@ -107,10 +110,23 @@ defmodule LetItBid.Demo.Bidders do
   end
 
   defp schedule_counter_bid(state, auction_id) do
+    schedule_for_room(state, auction_id, Auctions.fetch_room(auction_id))
+  end
+
+  # The wait depends on the time left (Demo.counter_bid_delay/3): longer
+  # near the end, so a demo user has a better chance to win.
+  defp schedule_for_room(state, auction_id, {:ok, %{auction: auction}}) do
+    delay_ms =
+      state.delay_tiers
+      |> Demo.counter_bid_delay(auction.ends_at, DateTime.utc_now())
+      |> Enum.random()
+
     ref = make_ref()
-    Process.send_after(self(), {:counter_bid, auction_id, ref}, Enum.random(state.delay_ms))
+    Process.send_after(self(), {:counter_bid, auction_id, ref}, delay_ms)
     %{state | pending: Map.put(state.pending, auction_id, ref)}
   end
+
+  defp schedule_for_room(state, _auction_id, {:error, :not_found}), do: state
 
   defp random_bidder(state) do
     state.bidders

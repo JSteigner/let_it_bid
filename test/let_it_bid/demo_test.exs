@@ -164,6 +164,44 @@ defmodule LetItBid.DemoTest do
     end
   end
 
+  describe "counter_bid_delay/3" do
+    setup do
+      tiers = [{60_000, 2_000..6_000}, {30_000, 4_000..10_000}, {0, 8_000..15_000}]
+
+      %{tiers: tiers, now: ~U[2026-12-05 12:00:00.000000Z]}
+    end
+
+    test "waits 2-6 seconds with more than a minute left", %{tiers: tiers, now: now} do
+      ends_at = DateTime.add(now, 60_001, :millisecond)
+
+      assert Demo.counter_bid_delay(tiers, ends_at, now) == 2_000..6_000
+    end
+
+    test "waits 4-10 seconds with exactly a minute left", %{tiers: tiers, now: now} do
+      ends_at = DateTime.add(now, 60_000, :millisecond)
+
+      assert Demo.counter_bid_delay(tiers, ends_at, now) == 4_000..10_000
+    end
+
+    test "waits 4-10 seconds with just over 30 seconds left", %{tiers: tiers, now: now} do
+      ends_at = DateTime.add(now, 30_001, :millisecond)
+
+      assert Demo.counter_bid_delay(tiers, ends_at, now) == 4_000..10_000
+    end
+
+    test "waits 8-15 seconds with exactly 30 seconds left", %{tiers: tiers, now: now} do
+      ends_at = DateTime.add(now, 30_000, :millisecond)
+
+      assert Demo.counter_bid_delay(tiers, ends_at, now) == 8_000..15_000
+    end
+
+    test "uses the last tier once the auction has ended", %{tiers: tiers, now: now} do
+      ends_at = DateTime.add(now, -1_000, :millisecond)
+
+      assert Demo.counter_bid_delay(tiers, ends_at, now) == 8_000..15_000
+    end
+  end
+
   describe "delete_expired/1" do
     test "deletes closed house auctions that ended before the cutoff, with their bids" do
       house = Demo.house_seller!()
