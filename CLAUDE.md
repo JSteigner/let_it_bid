@@ -72,6 +72,7 @@ Postgres 18 on port 5432 by default: a local install (Postgres.app here) or `doc
 - Data tests use `LetItBid.DataCase`; web tests use `LetItBidWeb.ConnCase`. Default to `async: true`.
 - Build data with the fixture modules in `test/support/fixtures/` (`AccountsFixtures`, `AuctionsFixtures`). `DataCase` and `ConnCase` import both (and `ConnCase` imports `Phoenix.LiveViewTest`), so tests don't import them again. Use literal values only when the exact value matters.
 - Processes: `start_supervised!/1`. Wait for messages with `assert_receive`, never `Process.sleep`.
+- Auction tests that need time to pass freeze the clock and move it (`freeze_clock/0`, `advance_clock/1` in `AuctionsFixtures`); never wait for a real auction timer. Auction code gets the time from `LetItBid.Clock`, never `DateTime.utc_now/0` or `Process.send_after/3` directly. Freeze only in sync tests.
 - Tests that change global state (application env, a named process the app owns) use `async: false` and restore the state in `on_exit`.
 - Auction server tests are `async: false` (the restarted processes need the shared sandbox) and stop their servers in `on_exit` (`stop_auction_servers/0`) before the sandbox shuts down.
 - Async tests never start an auction server: build data with `auction_fixture/1` and `bid_fixture/2` (direct inserts), never `live_auction_fixture/2`, `Auctions.create_auction/2` or `Auctions.place_bid/3`. A server started from an async test queries the database outside that test's sandbox and crashes.
