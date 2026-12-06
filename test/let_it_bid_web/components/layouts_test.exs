@@ -72,6 +72,25 @@ defmodule LetItBidWeb.LayoutsTest do
     end
   end
 
+  describe "flash_group/1" do
+    test "closes info, success and error flashes after 8 seconds" do
+      assigns = %{flash: %{"info" => "Saved", "success" => "Done", "error" => "Oops"}}
+      html = rendered_to_string(~H|<LetItBidWeb.Layouts.flash_group flash={@flash} />|)
+
+      for id <- ~w[flash-info flash-success flash-error] do
+        assert [_] = find(html, ~s|##{id}[phx-hook="AutoDismiss"][data-dismiss-after="8000"]|)
+      end
+    end
+
+    test "keeps the connection banners up until the app reconnects" do
+      assigns = %{}
+      html = rendered_to_string(~H|<LetItBidWeb.Layouts.flash_group flash={%{}} />|)
+
+      assert [_, _] = find(html, "#client-error, #server-error")
+      assert find(html, "#client-error[phx-hook], #server-error[phx-hook]") == []
+    end
+  end
+
   describe "root layout" do
     test "titles the page LetItBid, without the Phoenix suffix", %{conn: conn} do
       html =

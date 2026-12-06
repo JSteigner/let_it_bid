@@ -24,6 +24,7 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/let_it_bid"
 import topbar from "../vendor/topbar"
+import AutoDismiss from "./hooks/auto_dismiss"
 import Countdown from "./hooks/countdown"
 import disconnectWhenHidden from "./disconnect_when_hidden"
 
@@ -31,7 +32,7 @@ const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, Countdown},
+  hooks: {...colocatedHooks, AutoDismiss, Countdown},
 })
 
 // Show progress bar on live navigation and form submits

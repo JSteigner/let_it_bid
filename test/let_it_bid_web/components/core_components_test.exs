@@ -22,6 +22,26 @@ defmodule LetItBidWeb.CoreComponentsTest do
 
       assert [_alert] = find(html, "#flash-success .alert.alert-success", "Done!")
     end
+
+    test "closes itself after dismiss_after_ms" do
+      assigns = %{}
+
+      html =
+        rendered_to_string(
+          ~H|<.flash kind={:info} flash={%{"info" => "Saved"}} dismiss_after_ms={8_000} />|
+        )
+
+      assert [_flash] =
+               find(html, ~s|#flash-info[phx-hook="AutoDismiss"][data-dismiss-after="8000"]|)
+    end
+
+    test "stays up without dismiss_after_ms" do
+      assigns = %{}
+      html = rendered_to_string(~H|<.flash kind={:info} flash={%{"info" => "Saved"}} />|)
+
+      assert [_flash] = find(html, "#flash-info")
+      assert find(html, "#flash-info[phx-hook], #flash-info[data-dismiss-after]") == []
+    end
   end
 
   describe "input/1" do

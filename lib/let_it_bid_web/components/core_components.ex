@@ -50,6 +50,11 @@ defmodule LetItBidWeb.CoreComponents do
   attr :flash, :map, default: %{}, doc: "the map of flash messages to display"
   attr :title, :string, default: nil
   attr :kind, :atom, values: [:info, :success, :error], doc: "used for styling and flash lookup"
+
+  attr :dismiss_after_ms, :integer,
+    default: nil,
+    doc: "closes the flash on its own after this long (paused while hovered); nil keeps it up"
+
   attr :rest, :global, doc: "the arbitrary HTML attributes to add to the flash container"
 
   slot :inner_block, doc: "the optional inner block that renders the flash message"
@@ -62,6 +67,8 @@ defmodule LetItBidWeb.CoreComponents do
       :if={msg = render_slot(@inner_block) || Phoenix.Flash.get(@flash, @kind)}
       id={@id}
       phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
+      phx-hook={@dismiss_after_ms && "AutoDismiss"}
+      data-dismiss-after={@dismiss_after_ms}
       role="alert"
       class="toast toast-top toast-end top-16 z-50"
       {@rest}
