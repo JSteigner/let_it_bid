@@ -4,7 +4,7 @@ A live auction house for collectible toys, built with Elixir, Phoenix LiveView, 
 
 Every open auction runs as its own supervised process. Bids are applied one at a time, everyone watching sees them instantly, and when an auction process crashes it comes back exactly where it was, because Postgres, not the process, holds the truth. The name is a nod to Erlang's "let it crash" and The Beatles "Let it Be".
 
-> **Status:** done and tested so far: the auction engine, a live auction list, a page to sell an item, an auction room where you bid, watch the price move and crash the auction's process, a "try it as a demo user" button, and house auctions with house bidders that keep the demo lively. Every change to an auction is also recorded as an event, and a reporting layer on top of those events (SQL views, a `/reports` page and a Metabase dashboard) turns them into sales, bidding and reliability numbers. Next: deploying the app to Fly.io.
+> **Status:** live at **[letitbid.fly.dev](https://letitbid.fly.dev)**. Done and tested: the auction engine, a live auction list, a page to sell an item, an auction room where you bid, watch the price move and crash the auction's process, a "try it as a demo user" button, and house auctions with house bidders that keep the demo lively. Every change to an auction is also recorded as an event, and a reporting layer on top of those events (SQL views, a `/reports` page and a Metabase dashboard) turns them into sales, bidding and reliability numbers.
 
 **Stack:** Elixir 1.20 · OTP 29 · Phoenix 1.8 · LiveView 1.2 · Postgres 18
 
@@ -111,7 +111,7 @@ The LiveViews stay thin: the room asks the context for everything it shows (`fet
 
 **Money is integer cents.** Never floats. The forms take dollars and convert them to cents with `Decimal`.
 
-**House bidders are ordinary bidders.** Their bids go through the auction server, the rules and the events table like anyone else's. Whether to counter-bid is a pure function (`Demo.counter_bid/3`), checked when the timer fires against the room as it is then. They only outbid demo users, stop once the price passes three times the starting price, and stay out of an auction's last 5 seconds, so a demo user can still win.
+**House bidders are ordinary bidders.** Their bids go through the auction server, the rules and the events table like anyone else's. Whether to counter-bid is a pure function (`Demo.counter_bid/3`), checked when the timer fires against the room as it is then. They only bid on auctions sold by the house or a demo user, never a registered user's, only outbid demo users, stop once the price passes three times the starting price, and stay out of an auction's last 5 seconds, so a demo user can still win. They also wait longer as the end nears (2–6 s with over a minute left, 4–10 s with 30 s to a minute, 8–15 s after that), so late counter-bids often land in those last seconds and get skipped.
 
 **Demo data cleans itself up without touching real users.** Once a day has passed, the keeper deletes demo users and old house auctions. A real user's account and auctions are never deleted. When a deleted demo user had bid on someone else's auction, their bids move to a placeholder "former demo user" account, so that auction keeps its bid history and its winner.
 
@@ -180,7 +180,7 @@ The project is built test-first. Highlights from the suite:
 
 **Every test has been shown to fail.** I checked the suite with hand-written mutation testing: about 250 deliberate bugs so far (flipped comparisons, dropped broadcasts, a missing rescheduled timer, a lowered restart limit, a cleanup that deletes everyone, bots that ignore the price cap), each run against its tests. Every one was caught, and every test written for the project (the generated auth tests aside) failed under at least one bug. Along the way, about ten tests turned out to pass even with a real bug in place, and were strengthened until they didn't.
 
-`mix precommit` runs the whole quality gate: compile with warnings as errors, `hex.audit`, format, `credo --strict`, Dialyzer, and tests with a 95% coverage minimum (currently 98.8%).
+`mix precommit` runs the whole quality gate: compile with warnings as errors, an `xref` check that no module has a compile-time dependency on a module with dependencies of its own, a check for unused entries in `mix.lock`, `hex.audit`, format, `credo --strict`, Dialyzer, and tests with a 95% coverage minimum (currently 98.1%).
 
 ## Running it locally
 
@@ -233,6 +233,45 @@ auction.id
 |> Enum.map(& &1.type)
 #=> [:server_started, :bid_placed, :server_started]
 ```
+
+## Deploying
+
+The live site runs on [Fly.io](https://fly.io) for about $4 a month: one small app machine and Fly Managed Postgres on the Developer plan, both in Ashburn, Virginia (`iad`).
+
+**It runs only while someone's there.** The app scales to zero: Fly stops the machine a few minutes after its last connection and starts it again on the next request. That first request takes about 4 seconds instead of 0.2 (the VM boots in under a second; the app is serving about 3 seconds later), and longer after a long quiet spell, when Fly has paused the database too. Three things keep that true:
+
+- An open LiveView socket counts as activity, so a tab that's been hidden for 5 minutes drops its socket, and reconnects when it's shown again (`assets/js/disconnect_when_hidden.js`).
+- The house bidders only act in answer to a person's bid, and the keeper's other timers don't keep a stopped machine running.
+- The keeper cleans up demo data when it starts, not only every hour, since a machine that scales to zero may never stay up that long.
+
+**Demo login only.** Production has no mail provider, so email sign-up and log-in are off (`config :let_it_bid, email_login: false`). Visitors get in with "Try it as a demo user".
+
+**Off switches.** `START_DEMO_KEEPER=false` or `START_DEMO_BIDDERS=false` stops the house keeper or bidders (`fly secrets set ...` restarts the app; `fly secrets unset ...` turns them back on).
+
+**Deploys.** Every push to `main` deploys once CI passes (`.github/workflows/fly-deploy.yml`), using a deploy token for this app only that expires in December 2027. Each deploy runs migrations first (`release_command`), so a failing migration stops the deploy before the new version goes live.
+
+**One machine, on purpose.** `fly launch` and `fly deploy` add a second machine for high availability by default. The `Registry` is node-local, so two machines would each run a server for the same auction. Keep it at one (`fly scale count 1`).
+
+Setting it up from scratch:
+
+```bash
+fly launch --no-deploy --copy-config --no-db
+fly mpg create            # Developer plan, region iad
+fly mpg attach <cluster-id> -a letitbid
+fly deploy
+fly scale count 1
+fly ssh console -C "/app/bin/let_it_bid eval 'LetItBid.Release.seed_history()'"
+```
+
+**Rolling back.** Redeploy the previous image first (`fly releases --image`, then `fly deploy --image <ref>`), then roll the migration back if it must be undone: `fly ssh console -C "/app/bin/let_it_bid eval 'LetItBid.Release.rollback(LetItBid.Repo, <version>)'"`. In the other order, the next deploy would run the migration again.
+
+**Renewing the deploy token** (before December 2027):
+
+```bash
+fly tokens create deploy -a letitbid --expiry 8760h --name github-actions | gh secret set FLY_API_TOKEN
+```
+
+Then revoke the old one with `fly tokens list -a letitbid` and `fly tokens revoke <id>`.
 
 ## Checks
 
