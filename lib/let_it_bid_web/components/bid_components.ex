@@ -56,18 +56,22 @@ defmodule LetItBidWeb.BidComponents do
     ~H"""
     <div id="bid-panel" class="space-y-3 rounded-box border border-base-300 p-4">
       <.form for={@form} id="bid-form" phx-change="validate" phx-submit="bid">
-        <div class="flex items-end gap-2">
+        <label for={@form[:amount].id} class="label">Your bid ($)</label>
+        <%!-- Top-aligned, so an error under the input doesn't move the button;
+             pt-1 matches the input's fieldset padding --%>
+        <div class="flex items-start gap-2">
           <div class="flex-1">
             <.input
               field={@form[:amount]}
               type="number"
-              label="Your bid ($)"
               min="0.01"
               step="0.01"
               phx-debounce="300"
             />
           </div>
-          <.button id="bid-submit" variant="primary" phx-disable-with="Bidding…">Bid</.button>
+          <div class="pt-1">
+            <.button id="bid-submit" variant="primary" phx-disable-with="Bidding…">Bid</.button>
+          </div>
         </div>
       </.form>
       <div class="flex flex-wrap gap-2">
