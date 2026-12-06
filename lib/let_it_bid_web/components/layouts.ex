@@ -157,11 +157,10 @@ defmodule LetItBidWeb.Layouts do
   end
 
   defp account_links(%{current_scope: nil} = assigns) do
+    assigns = assign(assigns, :email_login, LetItBid.Accounts.email_login?())
+
     ~H"""
-    <.link id="log-in-link" href={~p"/users/log-in"} class="btn btn-ghost btn-sm">Log in</.link>
-    <.link id="register-link" href={~p"/users/register"} class="btn btn-ghost btn-sm">
-      Register
-    </.link>
+    <.visitor_links email_login={@email_login} />
     """
   end
 
@@ -175,6 +174,22 @@ defmodule LetItBidWeb.Layouts do
     </.link>
     <.link id="log-out-link" href={~p"/users/log-out"} method="delete" class="btn btn-ghost btn-sm">
       Log out
+    </.link>
+    """
+  end
+
+  # Without email login (production), the demo user is the only way in.
+  defp visitor_links(%{email_login: false} = assigns) do
+    ~H"""
+    <.demo_login_button id="header-demo-login-form" class="btn btn-soft btn-primary btn-sm" />
+    """
+  end
+
+  defp visitor_links(assigns) do
+    ~H"""
+    <.link id="log-in-link" href={~p"/users/log-in"} class="btn btn-ghost btn-sm">Log in</.link>
+    <.link id="register-link" href={~p"/users/register"} class="btn btn-ghost btn-sm">
+      Register
     </.link>
     """
   end

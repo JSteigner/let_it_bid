@@ -105,6 +105,19 @@ defmodule LetItBid.AccountsTest do
     end
   end
 
+  describe "email_login?/0" do
+    test "is off unless the config turns it on" do
+      original = Application.fetch_env(:let_it_bid, :email_login)
+      on_exit(fn -> restore_env(:email_login, original) end)
+
+      Application.delete_env(:let_it_bid, :email_login)
+      refute Accounts.email_login?()
+
+      Application.put_env(:let_it_bid, :email_login, true)
+      assert Accounts.email_login?()
+    end
+  end
+
   describe "sudo_mode?/2" do
     test "validates the authenticated_at time" do
       now = DateTime.utc_now()
@@ -461,4 +474,7 @@ defmodule LetItBid.AccountsTest do
       refute inspect(%User{password: "123456"}) =~ "password: \"123456\""
     end
   end
+
+  defp restore_env(key, {:ok, value}), do: Application.put_env(:let_it_bid, key, value)
+  defp restore_env(key, :error), do: Application.delete_env(:let_it_bid, key)
 end

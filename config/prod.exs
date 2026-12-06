@@ -19,6 +19,11 @@ config :let_it_bid, LetItBidWeb.Endpoint,
     ]
   ]
 
+# No mail provider in production, so no email sign-up or log-in: visitors
+# get in with the demo user button. Off is already the default (see
+# `LetItBid.Accounts.email_login?/0`); this line records the decision.
+config :let_it_bid, email_login: false
+
 # Configure Swoosh API Client
 config :swoosh, api_client: Swoosh.ApiClient.Req
 

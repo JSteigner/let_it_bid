@@ -57,6 +57,9 @@ config :let_it_bid, LetItBidWeb.Endpoint,
 # Enable dev routes for dashboard and mailbox
 config :let_it_bid, dev_routes: true
 
+# Email sign-up and log-in work in dev: emails land in /dev/mailbox
+config :let_it_bid, email_login: true
+
 # Do not include metadata nor timestamps in development logs
 config :logger, :default_formatter, format: "[$level] $message\n"
 

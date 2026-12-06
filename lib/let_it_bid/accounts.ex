@@ -107,6 +107,15 @@ defmodule LetItBid.Accounts do
     {:ok, user}
   end
 
+  @doc """
+  Whether visitors can register and log in by email. Off unless
+  `config :let_it_bid, email_login: true` turns it on, which dev and test
+  do because they have working mail (the dev mailbox, the test adapter).
+  Production has no mail provider, so the demo user is the only way in.
+  """
+  @spec email_login?() :: boolean()
+  def email_login?, do: Application.get_env(:let_it_bid, :email_login, false)
+
   ## Settings
 
   @doc """

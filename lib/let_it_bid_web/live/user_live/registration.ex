@@ -1,7 +1,9 @@
 defmodule LetItBidWeb.UserLive.Registration do
   @moduledoc """
   Sign-up page. Registers a user by email and sends a magic link to confirm it.
-  The markup is in `registration.html.heex`.
+  Without email login (`LetItBid.Accounts.email_login?/0`, off in
+  production) it redirects to the log-in page. The markup is in
+  `registration.html.heex`.
   """
 
   use LetItBidWeb, :live_view
@@ -16,9 +18,7 @@ defmodule LetItBidWeb.UserLive.Registration do
   end
 
   def mount(_params, _session, socket) do
-    changeset = Accounts.change_user_email(%User{}, %{}, validate_unique: false)
-
-    {:ok, assign_form(socket, changeset), temporary_assigns: [form: nil]}
+    mount_if_email_login(socket, Accounts.email_login?())
   end
 
   @impl true
@@ -47,6 +47,21 @@ defmodule LetItBidWeb.UserLive.Registration do
   def handle_event("validate", %{"user" => user_params}, socket) do
     changeset = Accounts.change_user_email(%User{}, user_params, validate_unique: false)
     {:noreply, assign_form(socket, changeset, action: :validate)}
+  end
+
+  # Sign-up sends a confirmation email, so without email login (production)
+  # the demo user on the log-in page is the way in.
+  defp mount_if_email_login(socket, false) do
+    {:ok,
+     socket
+     |> put_flash(:info, "Sign-up is turned off here. Try it as a demo user.")
+     |> redirect(to: ~p"/users/log-in")}
+  end
+
+  defp mount_if_email_login(socket, true) do
+    changeset = Accounts.change_user_email(%User{}, %{}, validate_unique: false)
+
+    {:ok, assign_form(socket, changeset), temporary_assigns: [form: nil]}
   end
 
   defp assign_form(socket, changeset, opts \\ []) do

@@ -1,7 +1,9 @@
 defmodule LetItBidWeb.UserLive.Login do
   @moduledoc """
   Log-in page: request a magic link by email, or log in with a password.
-  The markup is in `login.html.heex`.
+  Without email login (`LetItBid.Accounts.email_login?/0`, off in
+  production) it shows only the demo user button. The markup is in
+  `login.html.heex`.
   """
 
   use LetItBidWeb, :live_view
@@ -18,10 +20,15 @@ defmodule LetItBidWeb.UserLive.Login do
 
     form = to_form(%{"email" => email}, as: "user")
 
-    {:ok, assign(socket, form: form, trigger_submit: false)}
+    {:ok, assign(socket, form: form, trigger_submit: false, email_login: Accounts.email_login?())}
   end
 
   @impl true
+  # Without email login the forms aren't rendered, so only a hand-made
+  # event gets here; ignore it rather than try to send mail.
+  def handle_event("submit_magic", _params, %{assigns: %{email_login: false}} = socket),
+    do: {:noreply, socket}
+
   def handle_event("submit_password", _params, socket) do
     {:noreply, assign(socket, :trigger_submit, true)}
   end
@@ -54,6 +61,12 @@ defmodule LetItBidWeb.UserLive.Login do
 
   defp local_mail_adapter? do
     Application.get_env(:let_it_bid, LetItBid.Mailer)[:adapter] == Swoosh.Adapters.Local
+  end
+
+  defp login_subtitle(%{current_scope: nil, email_login: false} = assigns) do
+    ~H"""
+    No account needed: try it as a demo user.
+    """
   end
 
   defp login_subtitle(%{current_scope: nil} = assigns) do

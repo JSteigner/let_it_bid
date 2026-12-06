@@ -27,6 +27,9 @@ config :let_it_bid, LetItBidWeb.Endpoint,
 # In test we don't send emails
 config :let_it_bid, LetItBid.Mailer, adapter: Swoosh.Adapters.Test
 
+# The test adapter "delivers" mail, so email sign-up and log-in stay on
+config :let_it_bid, email_login: true
+
 # Tests start auction servers themselves; Rehydrator.run/0 is tested directly
 config :let_it_bid, start_rehydrator: false
 
