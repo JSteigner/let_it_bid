@@ -102,17 +102,19 @@ defmodule LetItBid.Demo do
   @doc """
   Decides whether a house bidder should outbid the room's top bidder at `now`.
 
-  Returns `{:bid, minimum_cents}` when the auction is a house auction, still
-  open with at least 5 seconds left, its top bid is a demo user's, and the
-  minimum next bid is at most `max_price_multiple` times the starting price;
-  otherwise `:skip`. The cap and the quiet last seconds let a demo user win.
+  Returns `{:bid, minimum_cents}` when the auction is sold by the house or
+  by a demo user (never a registered user, whose prices bots mustn't push
+  up), still open with at least 5 seconds left, its top bid is a demo
+  user's, and the minimum next bid is at most `max_price_multiple` times the
+  starting price; otherwise `:skip`. The cap and the quiet last seconds let a
+  demo user win.
   """
   @spec counter_bid(Auctions.room(), pos_integer(), DateTime.t()) :: {:bid, pos_integer()} | :skip
   def counter_bid(
         %{
           auction: %Auction{
             status: :open,
-            seller: %User{email: @house_email},
+            seller: %User{email: seller_email, demo: demo_seller?},
             starting_price_cents: starting_price_cents,
             ends_at: ends_at
           },
@@ -122,7 +124,8 @@ defmodule LetItBid.Demo do
         max_price_multiple,
         now
       )
-      when minimum_cents <= starting_price_cents * max_price_multiple do
+      when (seller_email == @house_email or demo_seller? == true) and
+             minimum_cents <= starting_price_cents * max_price_multiple do
     if DateTime.diff(ends_at, now, :millisecond) >= @bidders_quiet_ms,
       do: {:bid, minimum_cents},
       else: :skip

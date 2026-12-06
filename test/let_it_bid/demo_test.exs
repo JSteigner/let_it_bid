@@ -141,8 +141,16 @@ defmodule LetItBid.DemoTest do
       assert Demo.counter_bid(room(status: :closed), 3, now) == :skip
     end
 
-    test "skips an auction the house isn't selling", %{now: now} do
-      assert Demo.counter_bid(room(seller_email: "someone@example.com"), 3, now) == :skip
+    test "bids on a demo user's auction", %{now: now} do
+      seller = %User{email: "demo-ab12@demo.letitbid.invalid", demo: true}
+
+      assert Demo.counter_bid(room(seller: seller), 3, now) == {:bid, 1_100}
+    end
+
+    test "skips a registered user's auction", %{now: now} do
+      seller = %User{email: "someone@example.com", demo: false}
+
+      assert Demo.counter_bid(room(seller: seller), 3, now) == :skip
     end
 
     test "skips when the top bidder isn't a demo user", %{now: now} do
@@ -250,7 +258,7 @@ defmodule LetItBid.DemoTest do
 
     auction = %Auction{
       status: Keyword.get(overrides, :status, :open),
-      seller: %User{email: Keyword.get(overrides, :seller_email, Demo.house_email())},
+      seller: Keyword.get(overrides, :seller, %User{email: Demo.house_email()}),
       starting_price_cents: 1_000,
       ends_at: Keyword.get(overrides, :ends_at, in_an_hour)
     }
