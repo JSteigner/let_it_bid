@@ -19,15 +19,16 @@ defmodule LetItBidWeb.AuctionLive.IndexLiveUpdatesTest do
     assert has_element?(lv, "#auctions-#{auction.id}", "$25.00")
   end
 
-  test "an extension updates the countdown's end time",
-       %{conn: conn, seller: seller, bidder: bidder} do
-    auction = live_auction_fixture(seller, ends_at: in_ms(300))
-    :ok = Auctions.subscribe(auction.id)
+  # Only the extension, without a bid: a bid's refresh re-reads the row from
+  # Postgres, which already has the new end, and would hide a broken
+  # extension handler.
+  test "an extension updates the countdown's end time", %{conn: conn, seller: seller} do
+    auction = live_auction_fixture(seller)
     {:ok, lv, _html} = live(conn, ~p"/")
+    new_ends_at = in_ms(:timer.hours(2))
 
-    {:ok, _bid} = Auctions.place_bid(bidder, auction.id, 1_000)
-    auction_id = auction.id
-    assert_receive {:auction_extended, ^auction_id, new_ends_at}
+    :ok = Auctions.extend(auction.id, new_ends_at)
+    :ok = Auctions.broadcast(auction.id, {:auction_extended, auction.id, new_ends_at})
 
     assert has_element?(
              lv,
