@@ -248,7 +248,7 @@ The live site runs on [Fly.io](https://fly.io) for about $4 a month: one small a
 
 **Off switches.** `START_DEMO_KEEPER=false` or `START_DEMO_BIDDERS=false` stops the house keeper or bidders (`fly secrets set ...` restarts the app; `fly secrets unset ...` turns them back on).
 
-**Deploys.** Every push to `main` deploys once CI passes (`.github/workflows/fly-deploy.yml`), using a deploy token for this app only that expires in December 2027. Each deploy runs migrations first (`release_command`), so a failing migration stops the deploy before the new version goes live.
+**Deploys.** Every push to `main` deploys once CI passes (`.github/workflows/fly-deploy.yml`), using a deploy token for this app only that expires in December 2027. Each deploy runs migrations first (`release_command`), so a failing migration stops the deploy before the new version goes live. A paused database can take a while to wake, so the migrate step retries for about 90 seconds before giving up (`LetItBid.Release.with_db_retries/2`).
 
 **One machine, on purpose.** `fly launch` and `fly deploy` add a second machine for high availability by default. The `Registry` is node-local, so two machines would each run a server for the same auction. Keep it at one (`fly scale count 1`).
 
