@@ -28,6 +28,7 @@ defmodule LetItBid.Demo.KeeperTest do
 
   test "relists when a house auction closes" do
     use_short_durations()
+    freeze_clock()
     :ok = Auctions.subscribe_all()
 
     keeper =
@@ -38,7 +39,9 @@ defmodule LetItBid.Demo.KeeperTest do
     assert [first] = open_house_auctions()
     first_id = first.id
 
-    assert_receive {:auction_closed, %Auction{id: ^first_id}}, 2_000
+    # Durations are 300..400 ms here.
+    :ok = advance_clock(400)
+    assert_receive {:auction_closed, %Auction{id: ^first_id}}
     wait_until_idle(keeper)
 
     assert [replacement] = open_house_auctions()

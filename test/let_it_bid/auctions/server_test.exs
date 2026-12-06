@@ -103,6 +103,7 @@ defmodule LetItBid.Auctions.ServerTest do
   describe "subscribe_all/0" do
     test "receives every auction's events, from creation to close",
          %{seller: seller, bidder: bidder} do
+      freeze_clock()
       :ok = Auctions.subscribe_all()
 
       auction_id = live_auction_fixture(seller, ends_at: in_ms(300)).id
@@ -112,7 +113,8 @@ defmodule LetItBid.Auctions.ServerTest do
       assert_receive {:bid_placed, ^bid}
       assert_receive {:auction_extended, ^auction_id, _ends_at}
 
-      assert_receive {:auction_closed, %Auction{id: ^auction_id}}, extension_ms() + 1_000
+      :ok = advance_clock(extension_ms())
+      assert_receive {:auction_closed, %Auction{id: ^auction_id}}
     end
   end
 
@@ -138,7 +140,7 @@ defmodule LetItBid.Auctions.ServerTest do
       assert_receive {:bid_placed, _}
 
       assert Auctions.place_bid(user_scope_fixture(), auction.id, 1_050) == {:error, :too_low}
-      refute_receive {:bid_placed, _}, 50
+      refute_received {:bid_placed, _}
       assert [_] = Auctions.bid_history(auction.id)
     end
 
@@ -215,25 +217,30 @@ defmodule LetItBid.Auctions.ServerTest do
   describe "closing" do
     test "closes with no winner when nobody bid, and the server stops normally",
          %{seller: seller} do
+      freeze_clock()
       auction = live_auction_fixture(seller, ends_at: in_ms(300))
       :ok = Auctions.subscribe(auction.id)
+      pid = Server.whereis(auction.id)
+      ref = Process.monitor(pid)
 
-      ref =
-        auction.id
-        |> Server.whereis()
-        |> Process.monitor()
+      :ok = advance_clock(299)
+      wait_until_idle(pid)
+      refute_received {:auction_closed, _}
 
-      assert_receive {:auction_closed, %Auction{status: :closed, winning_bid_id: nil}}, 2_000
-      assert_receive {:DOWN, ^ref, :process, _pid, :normal}
+      :ok = advance_clock(1)
+      assert_receive {:auction_closed, %Auction{status: :closed, winning_bid_id: nil}}
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}
       assert Auctions.get_auction!(auction.id).status == :closed
     end
 
     test "closes with the top bid as the winner", %{seller: seller, bidder: bidder} do
+      freeze_clock()
       auction = live_auction_fixture(seller, ends_at: in_ms(window_ms() + 300))
       :ok = Auctions.subscribe(auction.id)
       {:ok, bid} = Auctions.place_bid(bidder, auction.id, 1_000)
 
-      assert_receive {:auction_closed, %Auction{winning_bid_id: winner_id}}, 3_000
+      :ok = advance_clock(window_ms() + 300)
+      assert_receive {:auction_closed, %Auction{winning_bid_id: winner_id}}
       assert winner_id == bid.id
     end
   end
@@ -241,9 +248,11 @@ defmodule LetItBid.Auctions.ServerTest do
   describe "anti-sniping" do
     test "a bid inside the window extends the auction and delays the close",
          %{seller: seller, bidder: bidder} do
+      freeze_clock()
       original_ends_at = in_ms(300)
       auction_id = live_auction_fixture(seller, ends_at: original_ends_at).id
       :ok = Auctions.subscribe(auction_id)
+      pid = Server.whereis(auction_id)
 
       assert {:ok, _} = Auctions.place_bid(bidder, auction_id, 1_000)
 
@@ -251,17 +260,25 @@ defmodule LetItBid.Auctions.ServerTest do
       assert DateTime.after?(new_ends_at, original_ends_at)
       assert Auctions.get_auction!(auction_id).ends_at == new_ends_at
 
-      refute_receive {:auction_closed, _}, 400
-      assert_receive {:auction_closed, %Auction{}}, extension_ms() + 1_000
+      :ok = advance_clock(extension_ms() - 1)
+      wait_until_idle(pid)
+      refute_received {:auction_closed, _}
+
+      :ok = advance_clock(1)
+      assert_receive {:auction_closed, %Auction{}}
     end
 
+    # A broken window check that extends every bid only shows when the
+    # extension would move the end later, so the extension must be longer
+    # than the time left here.
     test "a bid outside the window doesn't extend", %{seller: seller, bidder: bidder} do
+      freeze_clock()
       auction = live_auction_fixture(seller, ends_at: in_ms(window_ms() + 300))
       assert extension_ms() > window_ms() + 300
       :ok = Auctions.subscribe(auction.id)
 
       assert {:ok, _} = Auctions.place_bid(bidder, auction.id, 1_000)
-      refute_receive {:auction_extended, _, _}, 50
+      refute_received {:auction_extended, _, _}
     end
   end
 
@@ -370,13 +387,17 @@ defmodule LetItBid.Auctions.ServerTest do
 
     test "a restarted server still closes on time with the right winner",
          %{seller: seller, bidder: bidder} do
+      freeze_clock()
       auction = live_auction_fixture(seller, ends_at: in_ms(window_ms() + 300))
       :ok = Auctions.subscribe(auction.id)
       {:ok, bid} = Auctions.place_bid(bidder, auction.id, 1_000)
 
-      kill_and_await_restart(auction.id)
+      auction.id
+      |> kill_and_await_restart()
+      |> wait_until_idle()
 
-      assert_receive {:auction_closed, %Auction{winning_bid_id: winner_id}}, 3_000
+      :ok = advance_clock(window_ms() + 300)
+      assert_receive {:auction_closed, %Auction{winning_bid_id: winner_id}}
       assert winner_id == bid.id
     end
 

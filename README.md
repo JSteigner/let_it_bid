@@ -177,10 +177,21 @@ The project is built test-first. Highlights from the suite:
 - **House bidders:** they outbid a demo user with the minimum, leave real users alone, stop at the price cap, and stay out of the last 5 seconds.
 - **Demo cleanup:** real users are never touched, a demo user's winning bid survives their deletion, and an overdue auction that's still open is never deleted.
 - **No `Process.sleep`:** tests wait on monitors, `assert_receive` and `:sys.get_state/1`.
+- **No waiting for timers:** the auction server and context get the time and their close timers from `LetItBid.Clock`. Tests that need time to pass freeze a test clock and move it forward (`freeze_clock/0`, `advance_clock/1`), and every timer that comes due fires at once. An auction "ending in 800 ms" closes the moment the test says so, with no real wait and no timing margin to flake on. The test clock uses real time unless a test freezes it, so other tests don't notice it.
 
 **Every test has been shown to fail.** I checked the suite with hand-written mutation testing: about 250 deliberate bugs so far (flipped comparisons, dropped broadcasts, a missing rescheduled timer, a lowered restart limit, a cleanup that deletes everyone, bots that ignore the price cap), each run against its tests. Every one was caught, and every test written for the project (the generated auth tests aside) failed under at least one bug. Along the way, about ten tests turned out to pass even with a real bug in place, and were strengthened until they didn't.
 
-`mix precommit` runs the whole quality gate: compile with warnings as errors, an `xref` check that no module has a compile-time dependency on a module with dependencies of its own, a check for unused entries in `mix.lock`, `hex.audit`, format, `credo --strict`, Dialyzer, and tests with a 95% coverage minimum (currently 98.1%).
+**The whole suite runs in under 3 seconds.** The slow part was the sync tests: the ones that start auction servers run one at a time, so every wait adds up. They went from 9.5 seconds to 1.2 in two steps:
+
+| Step | Sync tests | What changed |
+|---|---|---|
+| Before | 9.5 s | Tests waited out real timers: auctions ending in under a second, house-bidder delays, the restart banner. |
+| Shorter waits | 7.5 s | The house-bidder tests trace the bidder process and continue as soon as it handles its timer message, instead of waiting a fixed time. The test config shortens the anti-snipe extension (1 s → 0.9 s) and the restart banner (0.5 s → 0.1 s). |
+| Controllable clock | **1.2 s** | Auction tests freeze the clock and move it forward (see "No waiting for timers" above), so an auction closes the moment the test says so. |
+
+The async tests take about 1.1 s throughout. With the clock, the whole run went from 8.9 seconds to 2.3 (491 tests, measured locally). The speed has one side effect: `ServerSupervisor` allows 50 restarts in 5 seconds, and the crash tests restart about 28 servers. A single run stays under the limit, but `mix test --repeat-until-failure` repeats in the same VM fast enough to go over it. Check stability with separate `mix test` runs instead.
+
+`mix precommit` runs the whole quality gate: compile with warnings as errors, an `xref` check that no module has a compile-time dependency on a module with dependencies of its own, a check for unused entries in `mix.lock`, `hex.audit`, format, `credo --strict`, Dialyzer, and tests with a 95% coverage minimum (currently 97.8%).
 
 ## Running it locally
 
