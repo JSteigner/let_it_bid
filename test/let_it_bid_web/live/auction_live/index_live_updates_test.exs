@@ -45,12 +45,14 @@ defmodule LetItBidWeb.AuctionLive.IndexLiveUpdatesTest do
   end
 
   test "a closed auction disappears", %{conn: conn, seller: seller} do
+    freeze_clock()
     auction = live_auction_fixture(seller, ends_at: in_ms(300))
     :ok = Auctions.subscribe(auction.id)
     {:ok, lv, _html} = live(conn, ~p"/")
     assert has_element?(lv, "#auctions-#{auction.id}")
 
-    assert_receive {:auction_closed, _auction}, 2_000
+    :ok = advance_clock(300)
+    assert_receive {:auction_closed, _auction}
 
     refute has_element?(lv, "#auctions-#{auction.id}")
   end

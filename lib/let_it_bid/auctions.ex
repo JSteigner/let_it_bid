@@ -28,7 +28,7 @@ defmodule LetItBid.Auctions do
     ServerSupervisor
   }
 
-  alias LetItBid.Repo
+  alias LetItBid.{Clock, Repo}
 
   @pubsub LetItBid.PubSub
   @all_auctions_topic "auctions"
@@ -57,7 +57,7 @@ defmodule LetItBid.Auctions do
   @spec create_auction(Scope.t(), map()) :: {:ok, Auction.t()} | {:error, Changeset.t()}
   def create_auction(%Scope{user: %User{} = seller}, attrs) do
     changeset =
-      Auction.create_changeset(%Auction{seller_id: seller.id}, attrs, DateTime.utc_now())
+      Auction.create_changeset(%Auction{seller_id: seller.id}, attrs, Clock.now())
 
     with {:ok, auction} <- Repo.insert(changeset) do
       {:ok, _pid} = ServerSupervisor.start_server(auction.id)
@@ -99,7 +99,7 @@ defmodule LetItBid.Auctions do
            params
            |> change_auction_form()
            |> Changeset.apply_action(:insert) do
-      attrs = AuctionForm.to_auction_attrs(form, DateTime.utc_now())
+      attrs = AuctionForm.to_auction_attrs(form, Clock.now())
       {:ok, _auction} = create_auction(scope, attrs)
     end
   end

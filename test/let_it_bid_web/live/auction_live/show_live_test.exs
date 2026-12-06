@@ -77,12 +77,14 @@ defmodule LetItBidWeb.AuctionLive.ShowLiveTest do
 
   test "the room shows the winner when the auction closes",
        %{conn: conn, seller: seller, bidder_scope: bidder_scope, watcher: watcher} do
+    freeze_clock()
     auction_id = live_auction_fixture(seller, ends_at: in_ms(800)).id
     :ok = Auctions.subscribe(auction_id)
     {:ok, lv, _html} = room(conn, watcher, auction_id)
     {:ok, _bid} = Auctions.place_bid(bidder_scope, auction_id, 1_200)
 
-    assert_receive {:auction_closed, _auction}, 3_000
+    :ok = advance_clock(800)
+    assert_receive {:auction_closed, _auction}
 
     assert has_element?(lv, "#auction-result", "Sold for $12.00")
     assert has_element?(lv, "#auction-ended")
@@ -93,6 +95,7 @@ defmodule LetItBidWeb.AuctionLive.ShowLiveTest do
        %{conn: conn, seller: seller, bidder: bidder, bidder_scope: bidder_scope, watcher: watcher} do
     winner = user_fixture()
     winner_scope = user_scope_fixture(winner)
+    freeze_clock()
     auction_id = live_auction_fixture(seller, ends_at: in_ms(800)).id
     :ok = Auctions.subscribe(auction_id)
     {:ok, winner_lv, _html} = room(conn, winner, auction_id)
@@ -102,7 +105,8 @@ defmodule LetItBidWeb.AuctionLive.ShowLiveTest do
     {:ok, _bid} = Auctions.place_bid(bidder_scope, auction_id, 1_000)
     {:ok, _bid} = Auctions.place_bid(winner_scope, auction_id, 1_100)
 
-    assert_receive {:auction_closed, _auction}, 3_000
+    :ok = advance_clock(800)
+    assert_receive {:auction_closed, _auction}
 
     assert has_element?(winner_lv, "#flash-success", "Hooray you won!")
 

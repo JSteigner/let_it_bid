@@ -8,12 +8,16 @@ defmodule LetItBid.Auctions.Server do
   the close timer from `ends_at`. So a crashed server comes back exactly
   where it was, and an auction that ended while no server was running
   closes as soon as one starts.
+
+  The time and the close timer come from `LetItBid.Clock`, so tests can
+  freeze time and move it forward instead of waiting.
   """
 
   use GenServer, restart: :transient
 
   alias LetItBid.Auctions
   alias LetItBid.Auctions.{Bid, Rules}
+  alias LetItBid.Clock
 
   @registry LetItBid.Auctions.Registry
 
@@ -68,7 +72,7 @@ defmodule LetItBid.Auctions.Server do
 
   @impl true
   def handle_call({:place_bid, bidder_id, amount_cents}, _from, state) do
-    now = DateTime.utc_now()
+    now = Clock.now()
 
     case Rules.validate_bid(state, bidder_id, amount_cents, now) do
       :ok ->
@@ -129,16 +133,15 @@ defmodule LetItBid.Auctions.Server do
 
     delay =
       state.ends_at
-      |> DateTime.diff(DateTime.utc_now(), :millisecond)
+      |> DateTime.diff(Clock.now(), :millisecond)
       |> max(0)
 
-    timer = Process.send_after(self(), {:close, ref}, delay)
+    timer = Clock.send_after(self(), {:close, ref}, delay)
 
     Map.merge(state, %{close_timer: timer, close_ref: ref})
   end
 
-  defp cancel_close_timer(%{close_timer: timer}),
-    do: Process.cancel_timer(timer, async: true, info: false)
+  defp cancel_close_timer(%{close_timer: timer}), do: Clock.cancel_timer(timer)
 
   defp cancel_close_timer(_state), do: :ok
 

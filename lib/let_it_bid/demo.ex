@@ -13,7 +13,7 @@ defmodule LetItBid.Demo do
   alias LetItBid.Accounts.{Scope, User}
   alias LetItBid.Auctions
   alias LetItBid.Auctions.{Auction, Bid}
-  alias LetItBid.Repo
+  alias LetItBid.{Clock, Repo}
 
   @house_email "house@letitbid.invalid"
   @former_demo_email "former-demo@letitbid.invalid"
@@ -224,7 +224,7 @@ defmodule LetItBid.Demo do
   end
 
   defp create_listing!(house, item) do
-    ends_at = DateTime.add(DateTime.utc_now(), random_duration_ms(), :millisecond)
+    ends_at = DateTime.add(Clock.now(), random_duration_ms(), :millisecond)
     attrs = Map.put(item, :ends_at, ends_at)
 
     {:ok, auction} =

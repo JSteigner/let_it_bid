@@ -37,12 +37,13 @@ config :let_it_bid, :clock, LetItBid.FakeClock
 # Tests start auction servers themselves; Rehydrator.run/0 is tested directly
 config :let_it_bid, start_rehydrator: false
 
-# Short anti-snipe timing so auction tests finish quickly. The extension
-# must be longer than window + 300 ms, so the "outside the window" test
-# would see a wrong extension move the end later.
+# Auction tests move a frozen clock instead of waiting, so these needn't be
+# short for speed. The extension must be longer than window + 300 ms, so
+# the "outside the window" test would see a wrong extension move the end
+# later (the production values, 10 s each, wouldn't).
 config :let_it_bid, LetItBid.Auctions,
   anti_snipe_window_ms: 500,
-  anti_snipe_extension_ms: 900
+  anti_snipe_extension_ms: 1_000
 
 # A short restart banner, so the auto-hide test doesn't wait 8 seconds
 config :let_it_bid, LetItBidWeb.AuctionLive.Show, restart_banner_ms: 100
