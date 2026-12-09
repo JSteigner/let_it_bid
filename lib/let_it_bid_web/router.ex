@@ -28,7 +28,8 @@ defmodule LetItBidWeb.Router do
 
     live_dashboard "/dashboard",
       metrics: LetItBidWeb.Telemetry,
-      metrics_history: {LetItBidWeb.MetricsHistory, :data, []}
+      metrics_history: {LetItBidWeb.MetricsHistory, :data, []},
+      ecto_repos: [LetItBid.Repo]
   end
 
   # Swoosh mailbox preview in development
