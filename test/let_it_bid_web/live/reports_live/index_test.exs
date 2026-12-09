@@ -76,7 +76,9 @@ defmodule LetItBidWeb.ReportsLive.IndexTest do
     test "sizes each week's GMV bar against the best week", %{conn: conn} do
       now = DateTime.utc_now()
       bidder = user_fixture()
-      this_week = DateTime.add(now, -1, :hour)
+      # Exactly a week apart, so the two never land in the same week (an hour
+      # ago is still last week in the first hour of Monday, UTC).
+      this_week = now
       last_week = DateTime.add(now, -7, :day)
       two_weeks_ago = DateTime.add(now, -14, :day)
       closed_auction_fixture([ends_at: this_week], [{bidder, 4_000, 100}])
