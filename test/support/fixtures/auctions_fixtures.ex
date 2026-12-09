@@ -15,6 +15,10 @@ defmodule LetItBid.AuctionsFixtures do
   alias LetItBid.Auctions.{Auction, Bid, Event, Server, ServerSupervisor}
   alias LetItBid.{Clock, FakeClock, Repo}
 
+  @doc """
+  Valid attributes for a new auction (unique title, $10.00 start, $1.00
+  increment, ending in an hour), with `attrs` merged over them.
+  """
   @spec valid_auction_attributes(map() | keyword()) :: map()
   def valid_auction_attributes(attrs \\ %{}) do
     Enum.into(attrs, %{
@@ -27,6 +31,11 @@ defmodule LetItBid.AuctionsFixtures do
     })
   end
 
+  @doc """
+  Inserts an auction directly, with no server, so it's safe in async tests.
+  `attrs[:seller]` is the seller (default: a new user); any other attribute,
+  `status` and `ends_at` included, overrides `valid_auction_attributes/1`.
+  """
   @spec auction_fixture(map() | keyword()) :: Auction.t()
   def auction_fixture(attrs \\ %{}) do
     attrs = Map.new(attrs)
@@ -40,6 +49,11 @@ defmodule LetItBid.AuctionsFixtures do
     |> Repo.insert!()
   end
 
+  @doc """
+  Inserts a bid on `auction` directly, without the auction server or the
+  bid rules. `attrs`: `:bidder` (default: a new user), `:amount_cents`
+  (default: the starting price) and `:inserted_at`.
+  """
   @spec bid_fixture(Auction.t(), map() | keyword()) :: Bid.t()
   def bid_fixture(%Auction{} = auction, attrs \\ %{}) do
     attrs = Map.new(attrs)
@@ -97,6 +111,12 @@ defmodule LetItBid.AuctionsFixtures do
     })
   end
 
+  @doc """
+  Creates an auction sold by `scope`'s user through
+  `LetItBid.Auctions.create_auction/2`, which starts its server. Only for
+  sync tests that stop servers in `on_exit` (`stop_auction_servers/0`): a
+  server started from an async test queries outside its sandbox and crashes.
+  """
   @spec live_auction_fixture(Scope.t(), map() | keyword()) :: Auction.t()
   def live_auction_fixture(%Scope{} = scope, attrs \\ %{}) do
     {:ok, auction} = Auctions.create_auction(scope, valid_auction_attributes(attrs))

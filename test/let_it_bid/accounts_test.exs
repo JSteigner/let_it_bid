@@ -71,7 +71,7 @@ defmodule LetItBid.AccountsTest do
       names =
         for color <- DemoNames.colors(), animal <- DemoNames.animals(), do: "#{color} #{animal}"
 
-      saved = Repo.get!(User, user.id)
+      saved = Accounts.get_user!(user.id)
 
       assert saved.demo_name in names
     end

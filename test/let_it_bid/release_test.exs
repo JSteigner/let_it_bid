@@ -8,8 +8,9 @@ defmodule LetItBid.ReleaseTest do
 
   import ExUnit.CaptureLog
 
-  alias LetItBid.Release
-  alias LetItBid.Reports
+  alias DBConnection.ConnectionError
+
+  alias LetItBid.{Release, Reports}
 
   describe "with_db_retries/2" do
     test "calls again after a connection error, until it works" do
@@ -29,7 +30,7 @@ defmodule LetItBid.ReleaseTest do
       calls = :counters.new(1, [])
 
       capture_log(fn ->
-        assert_raise DBConnection.ConnectionError, fn ->
+        assert_raise ConnectionError, fn ->
           Release.with_db_retries(fn -> fail_first(calls, 10) end, attempts: 3, delay_ms: 0)
         end
       end)
@@ -71,7 +72,7 @@ defmodule LetItBid.ReleaseTest do
     :counters.add(calls, 1, 1)
 
     if :counters.get(calls, 1) <= failures,
-      do: raise(DBConnection.ConnectionError, "connection not available"),
+      do: raise(ConnectionError, "connection not available"),
       else: :ok
   end
 end

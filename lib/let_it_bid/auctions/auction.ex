@@ -10,6 +10,8 @@ defmodule LetItBid.Auctions.Auction do
 
   import Ecto.Changeset
 
+  alias Ecto.Association.NotLoaded
+
   alias LetItBid.Accounts.User
   alias LetItBid.Auctions.{Bid, Condition}
 
@@ -33,10 +35,10 @@ defmodule LetItBid.Auctions.Auction do
           status: status(),
           condition: condition() | nil,
           seller_id: integer() | nil,
-          seller: User.t() | Ecto.Association.NotLoaded.t() | nil,
+          seller: User.t() | NotLoaded.t() | nil,
           winning_bid_id: integer() | nil,
-          winning_bid: Bid.t() | Ecto.Association.NotLoaded.t() | nil,
-          bids: [Bid.t()] | Ecto.Association.NotLoaded.t(),
+          winning_bid: Bid.t() | NotLoaded.t() | nil,
+          bids: [Bid.t()] | NotLoaded.t(),
           top_bid_cents: pos_integer() | nil,
           inserted_at: DateTime.t() | nil,
           updated_at: DateTime.t() | nil
