@@ -26,7 +26,9 @@ defmodule LetItBidWeb.Router do
   scope "/admin" do
     pipe_through [:browser, :dashboard]
 
-    live_dashboard "/dashboard", metrics: LetItBidWeb.Telemetry
+    live_dashboard "/dashboard",
+      metrics: LetItBidWeb.Telemetry,
+      metrics_history: {LetItBidWeb.MetricsHistory, :data, []}
   end
 
   # Swoosh mailbox preview in development

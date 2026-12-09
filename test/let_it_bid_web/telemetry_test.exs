@@ -3,7 +3,7 @@ defmodule LetItBidWeb.TelemetryTest do
   # servers need the shared sandbox.
   use LetItBid.DataCase, async: false
 
-  alias LetItBidWeb.{Presence, Telemetry}
+  alias LetItBidWeb.{MetricsHistory, Presence, Telemetry}
 
   setup do
     on_exit(&stop_auction_servers/0)
@@ -36,6 +36,18 @@ defmodule LetItBidWeb.TelemetryTest do
     :ok = Telemetry.measure_auctions()
 
     assert_receive {[:let_it_bid, :auctions, :running], ^ref, %{servers: 2, viewers: 1}, %{}}
+  end
+
+  test "keeps a history of the dashboard metrics" do
+    metric =
+      Enum.find(Telemetry.metrics(), &(&1.name == [:let_it_bid, :auctions, :running, :servers]))
+
+    _auction = live_auction_fixture(user_scope_fixture())
+
+    :ok = Telemetry.measure_auctions()
+
+    points = MetricsHistory.data(metric)
+    assert %{measurement: 1} = List.last(points)
   end
 
   defp auction_metric_names do
