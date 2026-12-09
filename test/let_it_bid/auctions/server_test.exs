@@ -193,6 +193,36 @@ defmodule LetItBid.Auctions.ServerTest do
     end
   end
 
+  describe "running_auction_ids/0" do
+    test "lists the auctions with a running server", %{seller: seller} do
+      first = live_auction_fixture(seller)
+      second = live_auction_fixture(seller)
+      _closed = auction_fixture(status: :closed)
+
+      ids = Enum.sort(Auctions.running_auction_ids())
+
+      assert ids == Enum.sort([first.id, second.id])
+    end
+  end
+
+  describe "place_bid/3 telemetry" do
+    test "reports a rejected bid with its reason", %{seller: seller, bidder: bidder} do
+      auction = live_auction_fixture(seller)
+
+      ref =
+        :telemetry_test.attach_event_handlers(self(), [[:let_it_bid, :auctions, :bid, :rejected]])
+
+      on_exit(fn -> :telemetry.detach(ref) end)
+
+      {:error, :too_low} = Auctions.place_bid(bidder, auction.id, 1)
+
+      auction_id = auction.id
+
+      assert_receive {[:let_it_bid, :auctions, :bid, :rejected], ^ref, %{count: 1},
+                      %{auction_id: ^auction_id, reason: :too_low}}
+    end
+  end
+
   describe "ServerSupervisor.start_server/1" do
     test "returns the same server when called twice" do
       auction = auction_fixture()

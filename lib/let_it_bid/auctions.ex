@@ -31,6 +31,7 @@ defmodule LetItBid.Auctions do
   alias LetItBid.{Clock, Repo}
 
   @pubsub LetItBid.PubSub
+  @registry LetItBid.Auctions.Registry
   @all_auctions_topic "auctions"
 
   @type server_state :: %{
@@ -116,12 +117,9 @@ defmodule LetItBid.Auctions do
   @spec place_bid(Scope.t(), integer(), integer()) ::
           {:ok, Bid.t()} | {:error, Rules.rejection() | :not_found}
   def place_bid(%Scope{user: %User{} = bidder}, auction_id, amount_cents) do
-    with {:ok, pid} <- ensure_server_started(auction_id) do
-      Server.place_bid(pid, bidder.id, amount_cents)
-    end
-  catch
-    :exit, {reason, {GenServer, :call, _}} when reason in [:normal, :noproc] ->
-      bid_after_lost_server(bidder, auction_id, amount_cents)
+    bidder
+    |> send_bid(auction_id, amount_cents)
+    |> report_rejection(auction_id)
   end
 
   @doc """
@@ -148,6 +146,17 @@ defmodule LetItBid.Auctions do
     auction_id
     |> Server.whereis()
     |> kill_server()
+  end
+
+  @doc """
+  The ids of the auctions whose server is running on this node, or `[]`
+  before the auction Registry has started.
+  """
+  @spec running_auction_ids() :: [integer()]
+  def running_auction_ids do
+    @registry
+    |> Process.whereis()
+    |> registered_auction_ids()
   end
 
   @doc """
@@ -337,13 +346,10 @@ defmodule LetItBid.Auctions do
   """
   @spec insert_bid(integer(), integer(), integer()) :: {:ok, Bid.t()} | {:error, Changeset.t()}
   def insert_bid(auction_id, bidder_id, amount_cents) do
-    Repo.transact(fn ->
-      with {:ok, bid} <- save_bid(auction_id, bidder_id, amount_cents) do
-        data = %{bid_id: bid.id, bidder_id: bidder_id, amount_cents: amount_cents}
-        :ok = record_event!(auction_id, :bid_placed, data)
-        {:ok, bid}
-      end
-    end)
+    with {:ok, bid} <- save_bid_and_event(auction_id, bidder_id, amount_cents) do
+      :ok = report([:bid, :placed], %{amount_cents: amount_cents}, %{auction_id: auction_id})
+      {:ok, bid}
+    end
   end
 
   @doc """
@@ -358,11 +364,11 @@ defmodule LetItBid.Auctions do
           |> where(id: ^auction_id)
           |> Repo.update_all(set: [ends_at: ends_at, updated_at: DateTime.utc_now()])
 
-        :ok = record_event!(auction_id, :extended, %{ends_at: ends_at})
+        :ok = save_event!(auction_id, :extended, %{ends_at: ends_at})
         {:ok, :extended}
       end)
 
-    :ok
+    report([:extended], %{count: 1}, %{auction_id: auction_id})
   end
 
   @doc """
@@ -371,12 +377,11 @@ defmodule LetItBid.Auctions do
   """
   @spec close(integer(), integer() | nil) :: {:ok, Auction.t()} | {:error, Changeset.t()}
   def close(auction_id, winning_bid_id) do
-    Repo.transact(fn ->
-      with {:ok, auction} <- mark_closed(auction_id, winning_bid_id) do
-        :ok = record_event!(auction_id, :closed, %{winning_bid_id: winning_bid_id})
-        {:ok, auction}
-      end
-    end)
+    with {:ok, auction} <- save_close_and_event(auction_id, winning_bid_id) do
+      metadata = %{auction_id: auction_id, sold: not is_nil(winning_bid_id)}
+      :ok = report([:closed], %{count: 1}, metadata)
+      {:ok, auction}
+    end
   end
 
   @doc """
@@ -384,7 +389,10 @@ defmodule LetItBid.Auctions do
   crash). Used by the auction server once it has loaded an open auction.
   """
   @spec record_server_start(integer()) :: :ok
-  def record_server_start(auction_id), do: record_event!(auction_id, :server_started, %{})
+  def record_server_start(auction_id) do
+    :ok = save_event!(auction_id, :server_started, %{})
+    report([:server_started], %{count: 1}, %{auction_id: auction_id})
+  end
 
   @doc """
   Lists an auction's events, oldest first.
@@ -407,13 +415,35 @@ defmodule LetItBid.Auctions do
   defp found_or_not_found(nil), do: {:error, :not_found}
   defp found_or_not_found(record), do: {:ok, record}
 
+  # Each write and its audit row (an Event, not telemetry) commit together.
+  # Callers report telemetry only after this returns, so the dashboard never
+  # counts a write that rolled back.
+  defp save_bid_and_event(auction_id, bidder_id, amount_cents) do
+    Repo.transact(fn ->
+      with {:ok, bid} <- save_bid(auction_id, bidder_id, amount_cents) do
+        data = %{bid_id: bid.id, bidder_id: bidder_id, amount_cents: amount_cents}
+        :ok = save_event!(auction_id, :bid_placed, data)
+        {:ok, bid}
+      end
+    end)
+  end
+
+  defp save_close_and_event(auction_id, winning_bid_id) do
+    Repo.transact(fn ->
+      with {:ok, auction} <- save_close(auction_id, winning_bid_id) do
+        :ok = save_event!(auction_id, :closed, %{winning_bid_id: winning_bid_id})
+        {:ok, auction}
+      end
+    end)
+  end
+
   defp save_bid(auction_id, bidder_id, amount_cents) do
     %Bid{auction_id: auction_id, bidder_id: bidder_id}
     |> Bid.changeset(%{amount_cents: amount_cents})
     |> Repo.insert()
   end
 
-  defp mark_closed(auction_id, winning_bid_id) do
+  defp save_close(auction_id, winning_bid_id) do
     Auction
     |> Repo.get!(auction_id)
     |> Changeset.change(status: :closed, winning_bid_id: winning_bid_id)
@@ -422,13 +452,39 @@ defmodule LetItBid.Auctions do
 
   # Events are written by the code, never from user input, so a failure here
   # is a bug and raises (rolling back the change it records).
-  defp record_event!(auction_id, type, data) do
+  defp save_event!(auction_id, type, data) do
     %Event{auction_id: auction_id}
     |> Event.changeset(%{type: type, data: data})
     |> Repo.insert!()
 
     :ok
   end
+
+  defp send_bid(bidder, auction_id, amount_cents) do
+    with {:ok, pid} <- ensure_server_started(auction_id) do
+      Server.place_bid(pid, bidder.id, amount_cents)
+    end
+  catch
+    :exit, {reason, {GenServer, :call, _}} when reason in [:normal, :noproc] ->
+      bid_after_lost_server(bidder, auction_id, amount_cents)
+  end
+
+  defp report_rejection({:error, reason} = rejected, auction_id) do
+    :ok = report([:bid, :rejected], %{count: 1}, %{auction_id: auction_id, reason: reason})
+    rejected
+  end
+
+  defp report_rejection(placed, _auction_id), do: placed
+
+  # The telemetry poller asks before the Registry has started.
+  defp registered_auction_ids(nil), do: []
+
+  defp registered_auction_ids(_registry),
+    do: Registry.select(@registry, [{{:"$1", :_, :_}, [], [:"$1"]}])
+
+  # Telemetry for LiveDashboard (LetItBidWeb.Telemetry), under [:let_it_bid, :auctions].
+  defp report(event, measurements, metadata),
+    do: :telemetry.execute([:let_it_bid, :auctions | event], measurements, metadata)
 
   # Skips the Registry, which can still point at the dead server, and asks
   # the supervisor, which has already handled the crash.

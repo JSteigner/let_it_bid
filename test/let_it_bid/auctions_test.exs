@@ -378,8 +378,86 @@ defmodule LetItBid.AuctionsTest do
     end
   end
 
+  # Async tests share the telemetry handlers, so each assertion matches its
+  # own auction's id.
+  describe "telemetry" do
+    setup [:with_events]
+
+    setup do
+      %{auction: auction_fixture()}
+    end
+
+    test "insert_bid/3 reports the bid and its amount", %{auction: auction, ref: ref} do
+      {:ok, _bid} = Auctions.insert_bid(auction.id, user_fixture().id, 1_500)
+
+      auction_id = auction.id
+
+      assert_receive {[:let_it_bid, :auctions, :bid, :placed], ^ref, %{amount_cents: 1_500},
+                      %{auction_id: ^auction_id}}
+    end
+
+    test "insert_bid/3 reports nothing for an invalid bid", %{auction: auction, ref: ref} do
+      {:error, _changeset} = Auctions.insert_bid(auction.id, user_fixture().id, 0)
+
+      auction_id = auction.id
+
+      refute_received {[:let_it_bid, :auctions, :bid, :placed], ^ref, _measurements,
+                       %{auction_id: ^auction_id}}
+    end
+
+    test "extend/2 reports the extension", %{auction: auction, ref: ref} do
+      :ok = Auctions.extend(auction.id, DateTime.add(auction.ends_at, 30, :second))
+
+      auction_id = auction.id
+
+      assert_receive {[:let_it_bid, :auctions, :extended], ^ref, %{count: 1},
+                      %{auction_id: ^auction_id}}
+    end
+
+    test "close/2 reports whether the auction sold", %{auction: auction, ref: ref} do
+      bid = bid_fixture(auction)
+      unsold_id = auction_fixture().id
+
+      {:ok, _sold} = Auctions.close(auction.id, bid.id)
+      {:ok, _unsold} = Auctions.close(unsold_id, nil)
+
+      sold_id = auction.id
+
+      assert_receive {[:let_it_bid, :auctions, :closed], ^ref, %{count: 1},
+                      %{auction_id: ^sold_id, sold: true}}
+
+      assert_receive {[:let_it_bid, :auctions, :closed], ^ref, %{count: 1},
+                      %{auction_id: ^unsold_id, sold: false}}
+    end
+
+    test "record_server_start/1 reports the start", %{auction: auction, ref: ref} do
+      :ok = Auctions.record_server_start(auction.id)
+
+      auction_id = auction.id
+
+      assert_receive {[:let_it_bid, :auctions, :server_started], ^ref, %{count: 1},
+                      %{auction_id: ^auction_id}}
+    end
+  end
+
   # A closed auction's room with these bids, highest first.
   defp closed_room(bids) do
     %{auction: %Auction{status: :closed}, bids: bids, top_bid: List.first(bids)}
+  end
+
+  # Sends this test process every auction telemetry event, as
+  # {event, ref, measurements, metadata}.
+  defp with_events(_context) do
+    ref =
+      :telemetry_test.attach_event_handlers(self(), [
+        [:let_it_bid, :auctions, :bid, :placed],
+        [:let_it_bid, :auctions, :extended],
+        [:let_it_bid, :auctions, :closed],
+        [:let_it_bid, :auctions, :server_started]
+      ])
+
+    on_exit(fn -> :telemetry.detach(ref) end)
+
+    %{ref: ref}
   end
 end
