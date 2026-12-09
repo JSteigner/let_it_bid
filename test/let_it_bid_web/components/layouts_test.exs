@@ -5,6 +5,7 @@ defmodule LetItBidWeb.LayoutsTest do
 
   alias LetItBid.Accounts
   alias LetItBid.Accounts.Scope
+  alias LetItBidWeb.Layouts
 
   describe "app/1" do
     test "links the LetItBid name to the home page" do
@@ -75,7 +76,7 @@ defmodule LetItBidWeb.LayoutsTest do
   describe "flash_group/1" do
     test "closes info, success and error flashes after 8 seconds" do
       assigns = %{flash: %{"info" => "Saved", "success" => "Done", "error" => "Oops"}}
-      html = rendered_to_string(~H|<LetItBidWeb.Layouts.flash_group flash={@flash} />|)
+      html = rendered_to_string(~H|<Layouts.flash_group flash={@flash} />|)
 
       for id <- ~w[flash-info flash-success flash-error] do
         assert [_] = find(html, ~s|##{id}[phx-hook="AutoDismiss"][data-dismiss-after="8000"]|)
@@ -84,7 +85,7 @@ defmodule LetItBidWeb.LayoutsTest do
 
     test "keeps the connection banners up until the app reconnects" do
       assigns = %{}
-      html = rendered_to_string(~H|<LetItBidWeb.Layouts.flash_group flash={%{}} />|)
+      html = rendered_to_string(~H|<Layouts.flash_group flash={%{}} />|)
 
       assert [_, _] = find(html, "#client-error, #server-error")
       assert find(html, "#client-error[phx-hook], #server-error[phx-hook]") == []
@@ -123,7 +124,7 @@ defmodule LetItBidWeb.LayoutsTest do
     assigns = %{scope: scope}
 
     rendered_to_string(~H"""
-    <LetItBidWeb.Layouts.app flash={%{}} current_scope={@scope}>content</LetItBidWeb.Layouts.app>
+    <Layouts.app flash={%{}} current_scope={@scope}>content</Layouts.app>
     """)
   end
 

@@ -79,3 +79,7 @@ config :phoenix_live_view,
 # Sort query params output of verified routes for robust url comparisons
 config :phoenix,
   sort_verified_routes_query_params: true
+
+# The OS Data page needs os_mon, but its CPU and memory monitors print port
+# errors when the test VM exits
+config :os_mon, start_cpu_sup: false, start_memsup: false

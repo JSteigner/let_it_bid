@@ -6,6 +6,7 @@ defmodule LetItBidWeb.Router do
   use LetItBidWeb, :router
 
   import LetItBidWeb.UserAuth
+  import Phoenix.LiveDashboard.Router
 
   pipeline :browser do
     plug :accepts, ["html"]
@@ -17,19 +18,25 @@ defmodule LetItBidWeb.Router do
     plug :fetch_current_scope_for_user
   end
 
-  # Enable LiveDashboard and Swoosh mailbox preview in development
-  if Application.compile_env(:let_it_bid, :dev_routes) do
-    # If you want to use the LiveDashboard in production, you should put
-    # it behind authentication and allow only admins to access it.
-    # If your application does not have an admins-only section yet,
-    # you can use Plug.BasicAuth to set up some basic authentication
-    # as long as you are also using SSL (which you should anyway).
-    import Phoenix.LiveDashboard.Router
+  # Basic auth in production; see LetItBidWeb.DashboardAuth.
+  pipeline :dashboard do
+    plug LetItBidWeb.DashboardAuth
+  end
 
+  scope "/admin" do
+    pipe_through [:browser, :dashboard]
+
+    live_dashboard "/dashboard",
+      metrics: LetItBidWeb.Telemetry,
+      metrics_history: {LetItBidWeb.MetricsHistory, :data, []},
+      ecto_repos: [LetItBid.Repo]
+  end
+
+  # Swoosh mailbox preview in development
+  if Application.compile_env(:let_it_bid, :dev_routes) do
     scope "/dev" do
       pipe_through :browser
 
-      live_dashboard "/dashboard", metrics: LetItBidWeb.Telemetry
       forward "/mailbox", Plug.Swoosh.MailboxPreview
     end
   end

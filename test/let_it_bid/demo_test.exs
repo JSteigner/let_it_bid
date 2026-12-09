@@ -3,6 +3,7 @@ defmodule LetItBid.DemoTest do
 
   alias LetItBid.Accounts
   alias LetItBid.Accounts.User
+  alias LetItBid.Auctions
   alias LetItBid.Auctions.{Auction, Bid}
   alias LetItBid.Demo
 
@@ -258,7 +259,7 @@ defmodule LetItBid.DemoTest do
       refute Repo.get(User, demo.id)
       assert Repo.get!(Bid, winning_bid.id).bidder_id == former_id
       assert Repo.get!(Bid, open_bid.id).bidder_id == former_id
-      assert Repo.get!(Auction, won.id).winning_bid_id == winning_bid.id
+      assert Auctions.get_auction!(won.id).winning_bid_id == winning_bid.id
     end
 
     test "keeps real users, their auctions, and demo users newer than the cutoff" do

@@ -21,6 +21,7 @@ Every open auction runs as its own supervised process. Bids are applied one at a
 - **The auction room.** The price, the high bidder, a countdown that runs in the browser, the bid history, and a live count of who's watching (Phoenix Presence). Bids are entered in dollars, prefilled with the minimum, or placed with a one-click "Bid $X" button. When the auction closes, the room shows who won, and the bidders in the room are told whether they won or lost.
 - **An event log for reporting.** Every bid, anti-snipe extension, close and server start is written to an `auction_events` table, in the same transaction as the change it records.
 - **Reporting from SQL views.** Every number comes from views in a `reporting` schema: on the app's `/reports` page, and on a Metabase dashboard that a mix task sets up through Metabase's API, connected as a read-only user that can see the views and nothing else.
+- **A live dashboard.** Phoenix LiveDashboard on the live site, behind a password, with charts of the auction engine (bids, rejections, extensions, closes, server restarts, running servers and viewers) next to the VM, OS and database pages.
 - **A demo that looks after itself.** "Try it as a demo user" logs you in with a fresh account, no email needed. A supervised keeper process keeps four house auctions open, relists one whenever it closes, and deletes demo users and old demo auctions after a day. Three house bidders (shown as bots) counter-bid demo users a few seconds after they bid, so the price climbs while you watch.
 
 ## Screenshots
@@ -162,6 +163,36 @@ mix reports.setup_metabase
 The last command prints the dashboard's address, usually [localhost:3000/dashboard/2](http://localhost:3000/dashboard/2) (a fresh Metabase install ships with a sample dashboard as number 1). Passwords come only from environment variables, never the command line, and nothing logs Metabase's request or response bodies, because they carry passwords.
 
 The read-only user can read the views and nothing in the `public` schema. If your Postgres trusts local connections (Postgres.app does by default), it won't check that user's password, but the user's permissions still apply.
+
+## Live dashboard
+
+Phoenix LiveDashboard runs at `/admin/dashboard`, both locally and on the live site.
+
+![LiveDashboard's Metrics page with the auction charts: bids placed and their amounts, auctions closed by sold, auction server starts, and the running servers and viewers](docs/screenshots/dashboard.png)
+
+**What's on it:**
+
+- **Auction metrics**, on the Metrics page under `let_it_bid`:
+  - bids placed and their amounts;
+  - rejected bids, by reason;
+  - anti-snipe extensions;
+  - auctions closed, sold or not;
+  - auction server starts (at creation, at boot and after a crash);
+  - running auction servers and people watching.
+
+  The `Auctions` context emits a telemetry event for each change, so the auction server stays a coordinator. The running counts are polled every 10 seconds from memory (the `Registry` and Presence), never from Postgres, so the dashboard doesn't keep the database awake.
+- **Metrics history.** `LetItBidWeb.MetricsHistory` keeps the last 100 points of each metric in memory, so a chart opens with recent data instead of empty. Its telemetry handlers cast each point to it, so a bid or a query never waits on the history. It starts over when the app restarts.
+- **OS Data** (`os_mon`): the machine's CPU, memory and disk.
+- **Ecto Stats** (`ecto_psql_extras`): table and index sizes, cache hit rates, bloat, locks and connections. It queries Postgres only while the page is open. The query-stats views (slowest and most-called queries) need the `pg_stat_statements` extension, which Fly Managed Postgres doesn't offer, so they show as unavailable there.
+- LiveDashboard's built-in pages: processes, ETS tables, ports, sockets and each application's supervision tree.
+
+**Access.** The dashboard is behind HTTP basic auth (`LetItBidWeb.DashboardAuth`). On Fly, set the credentials as secrets (this restarts the app):
+
+```bash
+fly secrets set DASHBOARD_USERNAME=<username> DASHBOARD_PASSWORD=<password>
+```
+
+Until both are set, the dashboard is locked and every request gets a 401, so a deploy missing them never exposes it. In dev it's open, with no password (`dashboard_auth: false` in `config/dev.exs`).
 
 ## Testing
 

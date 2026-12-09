@@ -7,6 +7,9 @@ defmodule LetItBidWeb.Telemetry do
 
   import Telemetry.Metrics
 
+  alias LetItBid.Auctions
+  alias LetItBidWeb.Presence
+
   @doc "Starts the telemetry supervisor."
   @spec start_link(term()) :: Supervisor.on_start()
   def start_link(arg) do
@@ -16,6 +19,8 @@ defmodule LetItBidWeb.Telemetry do
   @impl true
   def init(_arg) do
     children = [
+      # Before the poller, so its first measurements are recorded.
+      {LetItBidWeb.MetricsHistory, metrics: metrics()},
       # Telemetry poller will execute the given period measurements
       # every 10_000ms. Learn more here: https://telemetry-metrics.hexdocs.pm
       {:telemetry_poller, measurements: periodic_measurements(), period: 10_000}
@@ -84,6 +89,28 @@ defmodule LetItBidWeb.Telemetry do
           "The time the connection spent waiting before being checked out for the query"
       ),
 
+      # Auction Metrics (events from LetItBid.Auctions, and measure_auctions/0)
+      counter("let_it_bid.auctions.bid.placed.count", description: "Bids placed"),
+      summary("let_it_bid.auctions.bid.placed.amount_cents",
+        description: "Bid amounts, in cents"
+      ),
+      counter("let_it_bid.auctions.bid.rejected.count",
+        tags: [:reason],
+        description: "Bids turned down, by reason"
+      ),
+      counter("let_it_bid.auctions.extended.count", description: "Anti-snipe extensions"),
+      counter("let_it_bid.auctions.closed.count",
+        tags: [:sold],
+        description: "Auctions closed, sold or not"
+      ),
+      counter("let_it_bid.auctions.server_started.count",
+        description: "Auction servers started: at creation, at boot and after a crash"
+      ),
+      last_value("let_it_bid.auctions.running.servers", description: "Running auction servers"),
+      last_value("let_it_bid.auctions.running.viewers",
+        description: "People watching auction rooms"
+      ),
+
       # VM Metrics
       summary("vm.memory.total", unit: {:byte, :kilobyte}),
       summary("vm.total_run_queue_lengths.total"),
@@ -92,11 +119,23 @@ defmodule LetItBidWeb.Telemetry do
     ]
   end
 
+  @doc """
+  Emits `[:let_it_bid, :auctions, :running]` with how many auction servers
+  are running and how many people are watching them. Reads only memory, so
+  polling it never wakes the database.
+  """
+  @spec measure_auctions() :: :ok
+  def measure_auctions do
+    ids = Auctions.running_auction_ids()
+    viewers = Enum.sum_by(ids, &Presence.viewer_count/1)
+
+    :telemetry.execute([:let_it_bid, :auctions, :running], %{
+      servers: length(ids),
+      viewers: viewers
+    })
+  end
+
   defp periodic_measurements do
-    [
-      # A module, function and arguments to be invoked periodically.
-      # This function must call :telemetry.execute/3 and a metric must be added above.
-      # {LetItBidWeb, :count_users, []}
-    ]
+    [{__MODULE__, :measure_auctions, []}]
   end
 end

@@ -54,8 +54,12 @@ config :let_it_bid, LetItBidWeb.Endpoint,
 # configured to run both http and https servers on
 # different ports.
 
-# Enable dev routes for dashboard and mailbox
+# Enable the dev routes (the mailbox preview)
 config :let_it_bid, dev_routes: true
+
+# LiveDashboard (/admin/dashboard) needs no log-in in dev; in production it
+# asks for the DASHBOARD_USERNAME and DASHBOARD_PASSWORD secrets
+config :let_it_bid, dashboard_auth: false
 
 # Email sign-up and log-in work in dev: emails land in /dev/mailbox
 config :let_it_bid, email_login: true

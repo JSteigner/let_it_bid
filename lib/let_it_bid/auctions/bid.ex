@@ -9,6 +9,8 @@ defmodule LetItBid.Auctions.Bid do
 
   import Ecto.Changeset
 
+  alias Ecto.Association.NotLoaded
+
   alias LetItBid.Accounts.User
   alias LetItBid.Auctions.Auction
 
@@ -18,9 +20,9 @@ defmodule LetItBid.Auctions.Bid do
           id: integer() | nil,
           amount_cents: pos_integer() | nil,
           auction_id: integer() | nil,
-          auction: Auction.t() | Ecto.Association.NotLoaded.t() | nil,
+          auction: Auction.t() | NotLoaded.t() | nil,
           bidder_id: integer() | nil,
-          bidder: User.t() | Ecto.Association.NotLoaded.t() | nil,
+          bidder: User.t() | NotLoaded.t() | nil,
           inserted_at: DateTime.t() | nil
         }
 

@@ -82,6 +82,13 @@ if config_env() == :prod do
     start_demo_keeper: System.get_env("START_DEMO_KEEPER", "true") == "true",
     start_demo_bidders: System.get_env("START_DEMO_BIDDERS", "true") == "true"
 
+  # LiveDashboard at /admin/dashboard asks for these (LetItBidWeb.DashboardAuth).
+  # Without both, it stays locked.
+  with username when username not in [nil, ""] <- System.get_env("DASHBOARD_USERNAME"),
+       password when password not in [nil, ""] <- System.get_env("DASHBOARD_PASSWORD") do
+    config :let_it_bid, :dashboard_auth, username: username, password: password
+  end
+
   config :let_it_bid, LetItBidWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
     http: [
