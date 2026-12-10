@@ -4,7 +4,7 @@ defmodule LetItBidWeb.AuctionLive.ShowLiveTest do
 
   alias Phoenix.Socket.Broadcast
 
-  alias LetItBid.Auctions
+  alias LetItBid.{Auctions, Demo}
 
   setup do
     on_exit(&stop_auction_servers/0)
@@ -57,6 +57,58 @@ defmodule LetItBidWeb.AuctionLive.ShowLiveTest do
     |> render_submit()
 
     assert has_element?(lv, "#flash-error", "The minimum is now $10.00.")
+  end
+
+  # The seller never sees the bid form; this is a crafted event.
+  test "turns down a seller's bid on their own auction", %{conn: conn, seller: seller} do
+    auction_id = live_auction_fixture(seller).id
+    {:ok, lv, _html} = room(conn, seller.user, auction_id)
+
+    render_click(lv, "bid_minimum", %{})
+
+    assert has_element?(lv, "#flash-error", "You can't bid on your own auction.")
+    assert Auctions.bid_history(auction_id) == []
+  end
+
+  # The next two tests bid, which calls place_bid/3, so they're here and not
+  # in the async show_test.exs. A bid on an open auction starts its server,
+  # and a server started from an async test can't use that test's sandboxed
+  # connection, so it crashes. Neither auction here gets a server (one is
+  # closed, the other deleted), but that could change with the fixtures.
+  test "says the auction has ended when a bid arrives after it closed",
+       %{conn: conn, bidder: bidder} do
+    auction = auction_fixture()
+    {:ok, lv, _html} = room(conn, bidder, auction.id)
+
+    # close/2 doesn't broadcast (the server does), so the room still shows the form.
+    {:ok, _closed} = Auctions.close(auction.id, nil)
+
+    lv
+    |> form("#bid-form", bid_form: %{amount: "20.00"})
+    |> render_submit()
+
+    assert has_element?(lv, "#flash-error", "This auction has ended.")
+    assert has_element?(lv, "#auction-ended")
+  end
+
+  # A closed room hides the bid form, but a stale tab can still send a bid
+  # after demo cleanup has deleted the auction.
+  test "sends you home when a bid arrives for a cleaned-up auction",
+       %{conn: conn, bidder: bidder} do
+    two_days_ago = DateTime.add(DateTime.utc_now(), -2, :day)
+
+    auction =
+      auction_fixture(seller: Demo.house_seller!(), status: :closed, ends_at: two_days_ago)
+
+    {:ok, lv, _html} = room(conn, bidder, auction.id)
+
+    {:ok, %{auctions: 1}} = Demo.delete_expired(DateTime.utc_now())
+    result = render_click(lv, "bid_minimum", %{})
+
+    assert {:error, {:live_redirect, %{to: "/"}}} = result
+
+    {:ok, home, _html} = follow_redirect(result, conn)
+    assert has_element?(home, "#flash-error", "That auction doesn't exist.")
   end
 
   # Only the extension event, without a bid: a bid's refresh re-reads ends_at

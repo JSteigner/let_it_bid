@@ -140,6 +140,37 @@ defmodule LetItBidWeb.AuctionLive.ShowTest do
       assert has_element?(lv, "#bid-form", "must be in whole cents")
     end
 
+    test "keeps an invalid bid in the form, with its error, when submitted", %{conn: conn} do
+      auction = auction_fixture()
+
+      {:ok, lv, _html} =
+        conn
+        |> log_in_user(user_fixture())
+        |> live(~p"/auctions/#{auction.id}")
+
+      lv
+      |> form("#bid-form", bid_form: %{amount: "12.345"})
+      |> render_submit()
+
+      assert has_element?(lv, ~s|#bid-form input[name="bid_form[amount]"][value="12.345"]|)
+      assert has_element?(lv, "#bid-form", "must be in whole cents")
+    end
+
+    test "says so when you crash an auction whose server isn't running", %{conn: conn} do
+      auction = auction_fixture()
+
+      {:ok, lv, _html} =
+        conn
+        |> log_in_user(user_fixture())
+        |> live(~p"/auctions/#{auction.id}")
+
+      lv
+      |> element("#crash-button")
+      |> render_click()
+
+      assert has_element?(lv, "#flash-error", "This auction's server isn't running.")
+    end
+
     test "shows who won a closed auction", %{conn: conn} do
       auction = auction_fixture(status: :closed)
       bid_fixture(auction, amount_cents: 2_000, bidder: user_fixture(email: "cy@example.com"))

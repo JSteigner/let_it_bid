@@ -149,6 +149,9 @@ defmodule LetItBidWeb.AuctionLive.Show do
 
   defp bid_result(socket, {:ok, _bid}), do: refresh(socket)
 
+  # The auction was deleted (demo cleanup) while the room was open.
+  defp bid_result(socket, {:error, :not_found}), do: not_found(socket)
+
   defp bid_result(socket, {:error, reason}) when is_atom(reason) do
     socket = refresh(socket)
     put_flash(socket, :error, rejection_message(reason, socket.assigns.minimum_cents))
@@ -187,7 +190,6 @@ defmodule LetItBidWeb.AuctionLive.Show do
 
   defp rejection_message(:closed, _minimum), do: "This auction has ended."
   defp rejection_message(:own_auction, _minimum), do: "You can't bid on your own auction."
-  defp rejection_message(:not_found, _minimum), do: "That auction doesn't exist."
 
   defp auction_id(socket), do: socket.assigns.auction.id
 end
