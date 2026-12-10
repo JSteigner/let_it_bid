@@ -46,11 +46,11 @@ defmodule LetItBidWeb.Layouts do
         </.link>
       </div>
       <div class="flex flex-none items-center gap-2 sm:gap-3">
-        <.link id="reports-link" navigate={~p"/reports"} class="btn btn-ghost btn-sm">
-          Reports
-        </.link>
         <.link id="sell-item" navigate={~p"/auctions/new"} class="btn btn-primary btn-sm">
           Sell an item
+        </.link>
+        <.link id="reports-link" navigate={~p"/reports"} class="btn btn-ghost btn-sm">
+          Reports
         </.link>
         <.account_links current_scope={@current_scope} />
         <div class="hidden sm:block">

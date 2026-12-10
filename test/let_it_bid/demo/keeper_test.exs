@@ -3,6 +3,8 @@ defmodule LetItBid.Demo.KeeperTest do
   # sandbox), and one test changes the demo config.
   use LetItBid.DataCase, async: false
 
+  import ExUnit.CaptureLog
+
   alias LetItBid.Accounts
   alias LetItBid.Accounts.User
   alias LetItBid.Auctions
@@ -97,6 +99,37 @@ defmodule LetItBid.Demo.KeeperTest do
     refute Repo.get(Auction, old_house_auction.id)
   end
 
+  test "logs how much each cleanup deleted" do
+    {:ok, old_demo} = Accounts.create_demo_user()
+
+    two_days_ago =
+      :second
+      |> DateTime.utc_now()
+      |> DateTime.add(-2, :day)
+
+    {1, _} =
+      User
+      |> where(id: ^old_demo.id)
+      |> Repo.update_all(set: [inserted_at: two_days_ago])
+
+    auction_fixture(
+      seller: Demo.house_seller!(),
+      status: :closed,
+      ends_at: DateTime.add(DateTime.utc_now(), -2, :day)
+    )
+
+    log_info()
+
+    log =
+      capture_log(fn ->
+        {Keeper, enabled: true, listings: 1, cleanup_interval_ms: :timer.hours(1)}
+        |> start_supervised!()
+        |> wait_until_idle()
+      end)
+
+    assert log =~ "Demo cleanup deleted 1 auction(s) and 1 user(s)"
+  end
+
   defp open_house_auctions do
     house_id = Demo.house_seller!().id
 
@@ -108,5 +141,12 @@ defmodule LetItBid.Demo.KeeperTest do
     original = Application.fetch_env!(:let_it_bid, Demo)
     Application.put_env(:let_it_bid, Demo, Keyword.put(original, :duration_ms, 300..400))
     on_exit(fn -> Application.put_env(:let_it_bid, Demo, original) end)
+  end
+
+  # config/test.exs logs warnings and up; the cleanup report is info.
+  defp log_info do
+    original = Logger.level()
+    Logger.configure(level: :info)
+    on_exit(fn -> Logger.configure(level: original) end)
   end
 end

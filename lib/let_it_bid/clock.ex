@@ -1,12 +1,12 @@
 defmodule LetItBid.Clock do
   @moduledoc """
-  The time, as the auctions see it: the current time and the timers that
-  close an auction.
+  The time, as the auctions see it: the current time, the timers that
+  close an auction, and the auction room's restart-banner timer.
 
-  The auction server and `LetItBid.Auctions` ask this module instead of
-  calling `DateTime.utc_now/0` and `Process.send_after/3` themselves, so
-  tests can stop time and move it forward instead of waiting for a real
-  timer. Each call goes to the module set in
+  The auction server, `LetItBid.Auctions` and the auction room ask this
+  module instead of calling `DateTime.utc_now/0` and `Process.send_after/3`
+  themselves, so tests can stop time and move it forward instead of waiting
+  for a real timer. Each call goes to the module set in
   `config :let_it_bid, :clock` (read at runtime), `LetItBid.Clock.System`
   by default.
   """

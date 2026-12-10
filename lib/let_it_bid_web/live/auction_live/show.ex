@@ -9,7 +9,7 @@ defmodule LetItBidWeb.AuctionLive.Show do
 
   import LetItBidWeb.BidComponents
 
-  alias LetItBid.Auctions
+  alias LetItBid.{Auctions, Clock}
   alias LetItBidWeb.{Format, Presence}
 
   # The first, disconnected render shows only the layout. The room is fetched
@@ -149,6 +149,9 @@ defmodule LetItBidWeb.AuctionLive.Show do
 
   defp bid_result(socket, {:ok, _bid}), do: refresh(socket)
 
+  # The auction was deleted (demo cleanup) while the room was open.
+  defp bid_result(socket, {:error, :not_found}), do: not_found(socket)
+
   defp bid_result(socket, {:error, reason}) when is_atom(reason) do
     socket = refresh(socket)
     put_flash(socket, :error, rejection_message(reason, socket.assigns.minimum_cents))
@@ -164,10 +167,11 @@ defmodule LetItBidWeb.AuctionLive.Show do
   defp outcome_flash(socket, :none), do: socket
 
   # Shows the banner for restart_banner_ms; a second restart starts the time
-  # over, and the first timer's ref is then stale.
+  # over, and the first timer's ref is then stale. The timer goes through
+  # LetItBid.Clock, so tests can move time instead of waiting.
   defp show_restart_banner(socket) do
     ref = make_ref()
-    Process.send_after(self(), {:hide_restart_banner, ref}, restart_banner_ms())
+    Clock.send_after(self(), {:hide_restart_banner, ref}, restart_banner_ms())
     assign(socket, restarted?: true, restart_ref: ref)
   end
 
@@ -187,7 +191,6 @@ defmodule LetItBidWeb.AuctionLive.Show do
 
   defp rejection_message(:closed, _minimum), do: "This auction has ended."
   defp rejection_message(:own_auction, _minimum), do: "You can't bid on your own auction."
-  defp rejection_message(:not_found, _minimum), do: "That auction doesn't exist."
 
   defp auction_id(socket), do: socket.assigns.auction.id
 end
