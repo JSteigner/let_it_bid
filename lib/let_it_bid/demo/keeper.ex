@@ -74,7 +74,8 @@ defmodule LetItBid.Demo.Keeper do
     {:noreply, schedule_cleanup(state)}
   end
 
-  # A cleanup timer that was replaced, and other auctions' events.
+  # Only one cleanup timer is ever pending, so a stale ref shouldn't arrive;
+  # if one does, it's ignored, as every timer message with an old ref is.
   def handle_info({:cleanup, _stale_ref}, state), do: {:noreply, state}
 
   def handle_info(event, state) when elem(event, 0) in @ignored_events,
