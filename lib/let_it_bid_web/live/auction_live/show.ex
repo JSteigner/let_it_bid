@@ -9,7 +9,7 @@ defmodule LetItBidWeb.AuctionLive.Show do
 
   import LetItBidWeb.BidComponents
 
-  alias LetItBid.Auctions
+  alias LetItBid.{Auctions, Clock}
   alias LetItBidWeb.{Format, Presence}
 
   # The first, disconnected render shows only the layout. The room is fetched
@@ -167,10 +167,11 @@ defmodule LetItBidWeb.AuctionLive.Show do
   defp outcome_flash(socket, :none), do: socket
 
   # Shows the banner for restart_banner_ms; a second restart starts the time
-  # over, and the first timer's ref is then stale.
+  # over, and the first timer's ref is then stale. The timer goes through
+  # LetItBid.Clock, so tests can move time instead of waiting.
   defp show_restart_banner(socket) do
     ref = make_ref()
-    Process.send_after(self(), {:hide_restart_banner, ref}, restart_banner_ms())
+    Clock.send_after(self(), {:hide_restart_banner, ref}, restart_banner_ms())
     assign(socket, restarted?: true, restart_ref: ref)
   end
 

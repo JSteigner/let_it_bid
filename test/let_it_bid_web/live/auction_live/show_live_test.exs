@@ -210,6 +210,28 @@ defmodule LetItBidWeb.AuctionLive.ShowLiveTest do
     refute has_element?(lv, "#restart-banner")
   end
 
+  # The clock is frozen, so the banner's timers (100 ms in config/test.exs)
+  # fire only when the test moves it.
+  test "a second crash starts the restart banner's time over",
+       %{conn: conn, seller: seller, bidder: bidder} do
+    freeze_clock()
+    auction_id = started_auction_id(seller)
+    {:ok, lv, _html} = room(conn, bidder, auction_id)
+    :erlang.trace(lv.pid, true, [:receive])
+
+    crash_and_show_banner(lv, auction_id)
+    :ok = advance_clock(60)
+    crash_and_show_banner(lv, auction_id)
+
+    # 100 ms after the first crash: its timer fires, but it's stale now.
+    :ok = advance_clock(60)
+    assert has_element?(lv, "#restart-banner")
+
+    # 100 ms after the second crash.
+    :ok = advance_clock(40)
+    refute has_element?(lv, "#restart-banner")
+  end
+
   test "crashing the auction shows the restart banner, with the same price",
        %{conn: conn, seller: seller, bidder: bidder, bidder_scope: bidder_scope} do
     auction_id = live_auction_fixture(seller).id
@@ -255,6 +277,18 @@ defmodule LetItBidWeb.AuctionLive.ShowLiveTest do
     {:ok, pid} = Auctions.ensure_server_started(auction_id)
     _state = :sys.get_state(pid)
     auction_id
+  end
+
+  # Waits until the room has handled the restart and shown the banner, so the
+  # banner's timer is set before the test moves the clock. The room's pid
+  # must be traced for :receive.
+  defp crash_and_show_banner(lv, auction_id) do
+    lv
+    |> element("#crash-button")
+    |> render_click()
+
+    assert_receive {:trace, _pid, :receive, {:server_started, ^auction_id}}
+    assert has_element?(lv, "#restart-banner")
   end
 
   defp room(conn, user, auction_id) do
