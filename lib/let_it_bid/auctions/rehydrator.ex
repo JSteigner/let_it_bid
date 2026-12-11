@@ -29,9 +29,20 @@ defmodule LetItBid.Auctions.Rehydrator do
   @spec run() :: :ok
   def run do
     for auction <- Auctions.list_open_auctions() do
-      {:ok, _pid} = Auctions.ensure_server_started(auction.id)
+      :ok = start_server(auction.id)
     end
 
     :ok
+  end
+
+  # Boot doesn't wait for run/0, so an auction can close (a bid starts its
+  # server, which closes an overdue auction) or be deleted (demo cleanup)
+  # after the list is read. Either way it needs no server. Any other error
+  # still crashes.
+  defp start_server(auction_id) do
+    case Auctions.ensure_server_started(auction_id) do
+      {:ok, _pid} -> :ok
+      {:error, reason} when reason in [:closed, :not_found] -> :ok
+    end
   end
 end

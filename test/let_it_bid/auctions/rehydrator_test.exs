@@ -55,5 +55,48 @@ defmodule LetItBid.Auctions.RehydratorTest do
 
       refute Server.whereis(closed.id)
     end
+
+    # At boot, a bid can start an overdue auction's server, which closes it,
+    # while run/0 is still working through the list it read.
+    test "skips an auction that closed after it was listed" do
+      first = auction_fixture()
+      second = auction_fixture()
+      after_listing(fn -> {:ok, _closed} = Auctions.close(second.id, nil) end)
+
+      assert Rehydrator.run() == :ok
+
+      assert server_running?(first.id)
+      refute Server.whereis(second.id)
+    end
+
+    # Demo cleanup only deletes closed auctions, so this is rarer, but the
+    # result is the same: nothing to start.
+    test "skips an auction that was deleted after it was listed" do
+      first = auction_fixture()
+      second = auction_fixture()
+      after_listing(fn -> Repo.delete!(second) end)
+
+      assert Rehydrator.run() == :ok
+
+      assert server_running?(first.id)
+      refute Server.whereis(second.id)
+    end
+  end
+
+  # Runs `change` once, right after this process's next query on auctions,
+  # which is run/0's list of open auctions.
+  defp after_listing(change) do
+    test_pid = self()
+    handler_id = {__MODULE__, make_ref()}
+
+    run_once = fn _event, _measurements, metadata, _config ->
+      if self() == test_pid and metadata.source == "auctions" do
+        :ok = :telemetry.detach(handler_id)
+        change.()
+      end
+    end
+
+    :ok = :telemetry.attach(handler_id, [:let_it_bid, :repo, :query], run_once, nil)
+    on_exit(fn -> :telemetry.detach(handler_id) end)
   end
 end
