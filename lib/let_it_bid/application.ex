@@ -19,8 +19,9 @@ defmodule LetItBid.Application do
       # before it takes requests.
       {Registry, keys: :unique, name: LetItBid.Auctions.Registry},
       LetItBid.Auctions.ServerSupervisor,
-      # Needs the Registry and ServerSupervisor; runs before the Endpoint so
-      # open auctions have servers before requests arrive.
+      # Needs the Registry and ServerSupervisor. Boot doesn't wait for it to
+      # finish, so requests can arrive while it runs; rooms and bids start any
+      # server it hasn't reached yet.
       LetItBid.Auctions.Rehydrator,
       # Creates house auctions (needs ServerSupervisor, Repo and PubSub) and
       # counts open ones from Postgres, so it doesn't wait for the Rehydrator.
