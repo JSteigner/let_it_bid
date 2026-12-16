@@ -28,6 +28,19 @@ defmodule LetItBid.Demo.KeeperTest do
     assert length(open_house_auctions()) == 2
   end
 
+  test "waits for the database before filling the listings" do
+    check = flaky_database_check(2)
+
+    with_log(fn ->
+      {Keeper, enabled: true, listings: 1, database: [check: check, interval_ms: 0]}
+      |> start_supervised!()
+      |> wait_until_idle()
+    end)
+
+    assert_received {:database_check, 3}
+    assert length(open_house_auctions()) == 1
+  end
+
   test "relists when a house auction closes" do
     use_short_durations()
     freeze_clock()

@@ -11,6 +11,7 @@ defmodule LetItBid.Auctions.Rehydrator do
   use Task, restart: :transient
 
   alias LetItBid.Auctions
+  alias LetItBid.Repo
 
   @doc """
   Starts the task as part of the supervision tree, or returns `:ignore`
@@ -25,9 +26,14 @@ defmodule LetItBid.Auctions.Rehydrator do
     end
   end
 
-  @doc "Starts a server for every open auction."
-  @spec run() :: :ok
-  def run do
+  @doc """
+  Waits for the database (`LetItBid.Repo.wait_until_ready/1`, with
+  `wait_opts`), then starts a server for every open auction.
+  """
+  @spec run([Repo.wait_option()]) :: :ok
+  def run(wait_opts \\ []) do
+    :ok = Repo.wait_until_ready(wait_opts)
+
     for auction <- Auctions.list_open_auctions() do
       :ok = start_server(auction.id)
     end

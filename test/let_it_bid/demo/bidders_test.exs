@@ -3,6 +3,8 @@ defmodule LetItBid.Demo.BiddersTest do
   # shared sandbox.
   use LetItBid.DataCase, async: false
 
+  import ExUnit.CaptureLog
+
   alias LetItBid.Accounts
   alias LetItBid.Accounts.Scope
   alias LetItBid.Auctions
@@ -39,6 +41,26 @@ defmodule LetItBid.Demo.BiddersTest do
 
     demo_bid_id = demo_bid.id
     assert_receive {:bid_placed, %Bid{id: ^demo_bid_id}}
+    assert_receive {:bid_placed, %Bid{amount_cents: 1_100, bidder_id: bidder_id}}, 1_000
+    assert bidder_id in house_bidder_ids()
+  end
+
+  test "waits for the database before it starts bidding", %{auction_id: auction_id} do
+    check = flaky_database_check(2)
+    database = [check: check, interval_ms: 0]
+
+    with_log(fn ->
+      {Bidders, enabled: true, bidder_delay_ms: [{0, 0..0}], database: database}
+      |> start_supervised!()
+      |> wait_until_idle()
+    end)
+
+    assert_received {:database_check, 3}
+
+    {:ok, demo} = Accounts.create_demo_user()
+    demo_scope = user_scope_fixture(demo)
+    {:ok, _bid} = Auctions.place_bid(demo_scope, auction_id, 1_000)
+
     assert_receive {:bid_placed, %Bid{amount_cents: 1_100, bidder_id: bidder_id}}, 1_000
     assert bidder_id in house_bidder_ids()
   end

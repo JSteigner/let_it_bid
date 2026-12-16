@@ -22,6 +22,7 @@ defmodule LetItBid.Demo.Bidders do
   alias LetItBid.Auctions
   alias LetItBid.Auctions.Bid
   alias LetItBid.Demo
+  alias LetItBid.Repo
 
   # Auction events on the all-auctions topic that don't start a counter-bid.
   @ignored_events ~w[auction_closed auction_created auction_extended server_started]a
@@ -31,7 +32,9 @@ defmodule LetItBid.Demo.Bidders do
 
   Options (each defaults to `config :let_it_bid, LetItBid.Demo`):
   `:enabled`, `:bidder_delay_ms` (delay tiers by time left, see
-  `LetItBid.Demo.counter_bid_delay/3`), `:max_price_multiple`.
+  `LetItBid.Demo.counter_bid_delay/3`), `:max_price_multiple`. Also
+  `:database`, the options for `LetItBid.Repo.wait_until_ready/1`, which it
+  calls before its first query (default `[]`).
   """
   @spec start_link(keyword()) :: GenServer.on_start() | :ignore
   def start_link(opts) do
@@ -49,6 +52,7 @@ defmodule LetItBid.Demo.Bidders do
     state = %{
       delay_tiers: Keyword.get(opts, :bidder_delay_ms, config[:bidder_delay_ms]),
       max_price_multiple: Keyword.get(opts, :max_price_multiple, config[:max_price_multiple]),
+      database: Keyword.get(opts, :database, []),
       bidders: [],
       bidder_ids: MapSet.new(),
       # One pending counter-bid per auction: auction_id => timer ref.
@@ -60,6 +64,7 @@ defmodule LetItBid.Demo.Bidders do
 
   @impl true
   def handle_continue(:start, state) do
+    :ok = Repo.wait_until_ready(state.database)
     :ok = Auctions.subscribe_all()
     bidders = Demo.house_bidders!()
 
