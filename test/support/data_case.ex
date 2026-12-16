@@ -68,6 +68,25 @@ defmodule LetItBid.DataCase do
   end
 
   @doc """
+  A `:check` for `LetItBid.Repo.wait_until_ready/1` that fails its first
+  `failures` calls, like a database still waking up, then succeeds. Each call
+  sends `{:database_check, n}` to the test process, from whichever process
+  makes it.
+  """
+  @spec flaky_database_check(non_neg_integer()) :: (-> :ok | {:error, :not_ready})
+  def flaky_database_check(failures) do
+    test = self()
+    calls = :counters.new(1, [])
+
+    fn ->
+      :ok = :counters.add(calls, 1, 1)
+      call = :counters.get(calls, 1)
+      send(test, {:database_check, call})
+      if call > failures, do: :ok, else: {:error, :not_ready}
+    end
+  end
+
+  @doc """
   Waits until a process has handled every message sent to it so far, then
   returns the pid (so it can end a pipe). Use it instead of `Process.sleep/1`
   before checking what a process did.

@@ -18,6 +18,7 @@ defmodule LetItBid.Demo.Keeper do
   alias LetItBid.Auctions
   alias LetItBid.Auctions.Auction
   alias LetItBid.Demo
+  alias LetItBid.Repo
 
   # Auction events on the all-auctions topic that need nothing from the
   # keeper. A house auction closing is handled by its own clause first.
@@ -27,7 +28,9 @@ defmodule LetItBid.Demo.Keeper do
   Starts the keeper, or returns `:ignore` when it's turned off.
 
   Options (each defaults to `config :let_it_bid, LetItBid.Demo`):
-  `:enabled`, `:listings`, `:cleanup_interval_ms`, `:max_age_ms`.
+  `:enabled`, `:listings`, `:cleanup_interval_ms`, `:max_age_ms`. Also
+  `:database`, the options for `LetItBid.Repo.wait_until_ready/1`, which it
+  calls before its first query (default `[]`).
   """
   @spec start_link(keyword()) :: GenServer.on_start() | :ignore
   def start_link(opts) do
@@ -46,6 +49,7 @@ defmodule LetItBid.Demo.Keeper do
       listings: Keyword.get(opts, :listings, config[:listings]),
       cleanup_interval_ms: Keyword.get(opts, :cleanup_interval_ms, config[:cleanup_interval_ms]),
       max_age_ms: Keyword.get(opts, :max_age_ms, config[:max_age_ms]),
+      database: Keyword.get(opts, :database, []),
       house_id: nil,
       cleanup_ref: nil
     }
@@ -55,6 +59,7 @@ defmodule LetItBid.Demo.Keeper do
 
   @impl true
   def handle_continue(:start, state) do
+    :ok = Repo.wait_until_ready(state.database)
     :ok = Auctions.subscribe_all()
     state = %{state | house_id: Demo.house_seller!().id}
     {:ok, _created} = Demo.ensure_listings(state.listings)

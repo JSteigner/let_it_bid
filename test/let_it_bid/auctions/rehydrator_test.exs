@@ -1,6 +1,8 @@
 defmodule LetItBid.Auctions.RehydratorTest do
   use LetItBid.DataCase, async: false
 
+  import ExUnit.CaptureLog
+
   alias LetItBid.Auctions
   alias LetItBid.Auctions.{Auction, Rehydrator, Server}
 
@@ -46,6 +48,17 @@ defmodule LetItBid.Auctions.RehydratorTest do
 
       assert_receive {:auction_closed, %Auction{status: :closed, winning_bid_id: winner_id}}
       assert winner_id == winning_bid.id
+    end
+
+    test "waits for the database before starting servers" do
+      auction = auction_fixture()
+      check = flaky_database_check(2)
+
+      {result, _log} = with_log(fn -> Rehydrator.run(check: check, interval_ms: 0) end)
+
+      assert result == :ok
+      assert_received {:database_check, 3}
+      assert server_running?(auction.id)
     end
 
     test "leaves closed auctions alone" do
