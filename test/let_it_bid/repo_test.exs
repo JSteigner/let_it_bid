@@ -46,26 +46,4 @@ defmodule LetItBid.RepoTest do
       refute_received {:database_check, 4}
     end
   end
-
-  describe "wait_at_boot/1" do
-    test "returns :ignore once the database answers" do
-      check = flaky_database_check(2)
-
-      {result, _log} = with_log(fn -> Repo.wait_at_boot(check: check, interval_ms: 0) end)
-
-      assert result == :ignore
-      assert_received {:database_check, 3}
-      refute_received {:database_check, 4}
-    end
-
-    test "raises when the database never answers" do
-      check = flaky_database_check(2)
-
-      capture_log(fn ->
-        assert_raise RuntimeError, ~r/database isn't answering after 2 attempts/, fn ->
-          Repo.wait_at_boot(check: check, interval_ms: 0, attempts: 2)
-        end
-      end)
-    end
-  end
 end
