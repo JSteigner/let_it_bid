@@ -54,12 +54,6 @@ if config_env() == :prod do
     # ssl: true,
     url: database_url,
     pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
-    # Fly pauses an idle database, and it takes 10-15 s to wake. These let a
-    # request wait up to about 20 s for a connection (the defaults give up
-    # after a few), so the first visitor gets a slow page instead of an error.
-    # Under real overload, requests also wait that long before failing.
-    queue_target: 10_000,
-    queue_interval: 20_000,
     # For machines with several cores, consider starting multiple pools of `pool_size`
     # pool_count: 4,
     socket_options: maybe_ipv6
