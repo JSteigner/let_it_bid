@@ -1,8 +1,10 @@
 defmodule LetItBid.Repo do
   @moduledoc """
-  The Postgres repository. Contexts query through it; the boot jobs (the
-  `Rehydrator` and the demo processes) call `wait_until_ready/1` before
-  their first query.
+  The Postgres repository. Contexts query through it. At boot, the
+  application waits for the database with `wait_at_boot/1` before starting
+  anything else, and the boot jobs (the `Rehydrator` and the demo processes)
+  call `wait_until_ready/1` before their first query, in case they restart
+  later while it's unreachable.
   """
 
   use Ecto.Repo,
@@ -37,6 +39,24 @@ defmodule LetItBid.Repo do
     check = Keyword.get(opts, :check, &select_one/0)
 
     wait_until_ready(check, 1, attempts, interval_ms)
+  end
+
+  @doc """
+  Waits until the database answers, then returns `:ignore`. A boot step in
+  the supervision tree.
+
+  The application starts it right after the Repo. A supervisor starts its
+  children one at a time, so nothing after it, the Endpoint included, starts
+  until the database answers: the web server opens its port only once
+  queries can work, and requests never wait on a waking database. Returning
+  `:ignore` tells the supervisor there's no process to keep. Takes the same
+  options as `wait_until_ready/1` and, like it, raises after the last
+  attempt, which stops the boot.
+  """
+  @spec wait_at_boot([wait_option()]) :: :ignore
+  def wait_at_boot(opts) do
+    :ok = wait_until_ready(opts)
+    :ignore
   end
 
   defp wait_until_ready(check, attempt, attempts, interval_ms) do

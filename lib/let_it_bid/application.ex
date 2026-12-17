@@ -10,6 +10,11 @@ defmodule LetItBid.Application do
     children = [
       LetItBidWeb.Telemetry,
       LetItBid.Repo,
+      # A boot step, not a process: holds up the rest of the tree until the
+      # database answers (Fly pauses an idle one, and it takes seconds to
+      # wake). Blocking boot is the point here, so the Endpoint opens its port
+      # only once queries work. Raises, stopping the boot, if it never does.
+      %{id: :wait_for_database, start: {LetItBid.Repo, :wait_at_boot, [[]]}},
       {DNSCluster, query: Application.get_env(:let_it_bid, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: LetItBid.PubSub},
       # Viewer counts in auction rooms; needs PubSub, and must run before the
