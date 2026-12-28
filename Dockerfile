@@ -52,6 +52,17 @@ RUN mkdir config
 COPY config/config.exs config/${MIX_ENV}.exs config/
 RUN mix deps.compile
 
+# Docker downloads the Tailwind binary, not `mix tailwind.install`: that allows
+# 2 intermediate certificates (tailwind 0.5.2), and github.com now sends 3, so
+# it fails with "max_path_length_reached". The path is where the tailwind
+# package looks. Keep the version in step with config/config.exs; the checksum
+# is in the release's sha256sums.txt.
+ADD --chmod=755 \
+  --checksum=sha256:dc61b3ac6b8c9ca874c0cc4c57b2409791a64c5540404ca5f5367360babc313a \
+  https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.3/tailwindcss-linux-x64 \
+  _build/tailwind-linux-x64-4.3.3
+
+# Installs esbuild, and Tailwind only if the version above isn't the one configured
 RUN mix assets.setup
 
 COPY priv priv
