@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>LetItBid</title>
+  <rect width="64" height="64" rx="14" fill="#f56a00"/>
+  <circle cx="32" cy="25" r="17" fill="#fff"/>
+  <rect x="28" y="38" width="8" height="19" rx="3" fill="#fff"/>
+  <path d="M24 28l8-8 8 8" fill="none" stroke="#f56a00" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
